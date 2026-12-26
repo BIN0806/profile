@@ -41,6 +41,40 @@ function clean(node, depth = 0) {
 function leaves(node) {
   return node?.type === "leaf" ? [node] : node?.children?.flatMap(leaves) || [];
 }
+
+// A floating layout can omit dimensions even after the panes have been resized.
+// Measure the visible containers in this pop-out only, never the vault's main window.
+function measure(root, doc, workspace) {
+  if (!workspace.iterateAllLeaves || !doc.defaultView) return;
+  const tabs = new Map();
+  workspace.iterateAllLeaves((leaf) => {
+    if (
+      leaf.containerEl.ownerDocument === doc &&
+      leaf.id &&
+      leaf.parent?.containerEl?.ownerDocument === doc
+    )
+      tabs.set(leaf.id, leaf.parent.containerEl);
+  });
+  function visit(node) {
+    if (node.type === "leaf") return tabs.get(node.id);
+    const parts = node.children.map(visit);
+    if (node.type === "tabs") return parts.find(Boolean);
+    if (parts.length === 1) return parts[0];
+    const parent = parts[0]?.parentElement;
+    if (!parent || parts.some((el) => el?.parentElement !== parent)) return;
+    const sizes = parts.map(
+      (el) => el.getBoundingClientRect()[node.direction === "vertical" ? "width" : "height"],
+    );
+    if (sizes.every((n) => Number.isFinite(n) && n > 0)) {
+      const total = sizes.reduce((a, b) => a + b, 0);
+      node.children.forEach((child, i) => {
+        child.dimension = Math.round((sizes[i] * 10000) / total) / 100;
+      });
+    }
+    return parent;
+  }
+  visit(root);
+}
 class Restore extends Modal {
   constructor(plugin, request, plan, saved) {
     super(plugin.app);
@@ -135,6 +169,11 @@ class ProfileWorkspace extends Plugin {
       )
         throw Error();
       const first = w.openPopoutLeaf();
+      // Electron creates the leaf in the main document and adopts it once the
+      // pop-out is ready. Never write a note to a leaf still in the main window.
+      for (let i = 0; i < 100 && first.containerEl.ownerDocument === w.containerEl.ownerDocument; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
       const doc = first.containerEl.ownerDocument;
       if (doc === w.containerEl.ownerDocument) throw Error();
       const check = (leaf) => {
@@ -152,13 +191,13 @@ class ProfileWorkspace extends Plugin {
         const split = node.type === "split";
         const slots = [anchor];
         for (let i = 1; i < node.children.length; i++) {
-          slots.push(
-            check(
-              split
-                ? w.createLeafBySplit(slots[i - 1], node.direction, false)
-                : w.createLeafInParent(anchor.parent, -1),
-            ),
-          );
+          check(anchor);
+          const next = split
+            ? w.createLeafBySplit(check(slots[i - 1]), node.direction, false)
+            : w.createLeafInParent(anchor.parent, -1);
+          for (let retry = 0; retry < 40 && next.containerEl.ownerDocument !== doc; retry++)
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          slots.push(check(next));
         }
         for (const [i, child] of node.children.entries()) {
           await populate(child, slots[i]);
@@ -176,12 +215,17 @@ class ProfileWorkspace extends Plugin {
       await populate(flat ? { type: "tabs", children: tabs } : plan.root, first);
       w.setActiveLeaf(check(focus || first), { focus: true });
       // Give the native helper an explicit, short-lived acknowledgement for this pop-out.
-      const previous = doc.title;
-      const marker = "[Profile " + p.item + "]";
-      doc.title = previous + " " + marker;
-      setTimeout(() => {
-        if (doc.title.endsWith(marker)) doc.title = previous;
-      }, 4500);
+      const marker = " [Profile " + p.item + "]";
+      const announce = (remaining) => {
+        if (!doc.defaultView || doc.defaultView.closed) return;
+        if (!remaining) {
+          if (doc.title.endsWith(marker)) doc.title = doc.title.slice(0, -marker.length);
+          return;
+        }
+        if (!doc.title.endsWith(marker)) doc.title += marker;
+        setTimeout(() => announce(remaining - 1), 250);
+      };
+      announce(18);
       if (!flat) {
         this.bound.set(p.item, { name: p.name, doc, id: first.getContainer()?.id });
         this.capture();
@@ -204,6 +248,7 @@ class ProfileWorkspace extends Plugin {
       const root = clean(window);
       const notes = leaves(root);
       if (!notes.length || notes.length > 100) continue;
+      measure(root, ref.doc, this.app.workspace);
       const active = notes.some((n) => n.id === layout.active)
         ? layout.active
         : this.records[item]?.active;

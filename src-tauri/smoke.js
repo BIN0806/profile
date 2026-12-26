@@ -1,0 +1,98 @@
+(async () => {
+  let step = "startup";
+  const trace = (step) => window.__TAURI_INTERNALS__.invoke("trace_step", { step });
+  await trace("start");
+  const wait = async (condition) => {
+    for (let t = 0; t < 90; t++) {
+      if (condition()) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(step);
+  };
+  const button = (name) =>
+    [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === name && !b.disabled);
+  const click = async (name) => {
+    step = name;
+    await trace(name);
+    await wait(() => button(name));
+    button(name).click();
+    await new Promise((r) => setTimeout(r, 70));
+  };
+  const field = (el, value) => {
+    const input = el.tagName === "INPUT";
+    Object.getOwnPropertyDescriptor(
+      input ? HTMLInputElement.prototype : HTMLSelectElement.prototype,
+      "value",
+    ).set.call(el, value);
+    el.dispatchEvent(new Event(input ? "input" : "change", { bubbles: true }));
+  };
+  const finish = (success) => window.__TAURI_INTERNALS__.invoke("finish_smoke", { step, success });
+  try {
+    await wait(() => button("Use CS template") || button("Preview launch"));
+    step = "beta label";
+    const label = document.querySelector("footer small")?.textContent;
+    if (!/^Profile Beta 0\.\d+$/.test(label) || document.title !== label) throw Error(step);
+    if (button("Preview launch")) {
+      step = "reopen from disk";
+      await wait(
+        () =>
+          document.querySelector("main h1").textContent === "CS" &&
+          document.querySelectorAll(".row").length === 3 &&
+          document.querySelector(".row .where").innerText === "Upper left",
+      );
+    } else {
+      await click("Use CS template");
+      step = "three windows";
+      const cards = [...document.querySelectorAll("fieldset")];
+      field(
+        cards[1].querySelectorAll("input")[1],
+        "codex://threads/11111111-1111-4111-8111-111111111111",
+      );
+      field(cards[2].querySelectorAll("input")[1], "Course/Algorithms.md");
+      await click("Save setup");
+      await click("Update session");
+      field(document.querySelectorAll("fieldset select")[1], "full");
+      await click("Save session");
+      step = "changed session";
+      await wait(() => document.querySelector(".row .where")?.innerText === "Full area");
+      await click("Saved setup");
+      step = "unchanged setup";
+      await wait(() => document.querySelector(".row .where")?.innerText === "Upper left");
+      await click("History");
+      await click("Restore this session");
+      await click("Confirm restore");
+      await click("Preview launch");
+      step = "initial preview";
+      await wait(() => document.body.innerText.includes("Request a new window"));
+      field(document.querySelector(".field select"), "active");
+      step = "active protection";
+      await wait(() => document.body.innerText.includes("Protect running conversation"));
+      await click("Done");
+      step = "real controls";
+      await wait(() => button("Resume") && button("Permissions"));
+      const api = window.__TAURI_INTERNALS__.invoke;
+      const [profile] = await api("profiles");
+      const id = profile.setup.id;
+      const raw = await api("export_setup", { id });
+      if ((await api("read_setup", { raw })).id === id) throw Error(step);
+      const chat = profile.current.items.find((x) => x.kind === "codex");
+      await trace("launch protection");
+      const result = await api("perform", {
+        id,
+        action: "launch",
+        only: chat.id,
+        here: true,
+        approved: false,
+      });
+      if (result.rows?.[0]?.state !== "protected") throw Error(step);
+      const layout = document.querySelector("details.layout");
+      if (!layout) throw Error(step);
+      layout.open = true;
+      await wait(() => document.querySelectorAll(".screen span").length === 3);
+      step = "save, update, restore and preview";
+    }
+    await finish(true);
+  } catch (err) {
+    await finish(false);
+  }
+})();
