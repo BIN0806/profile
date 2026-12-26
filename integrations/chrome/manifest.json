@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Profile · Chrome groups",
+  "description": "Link named Chrome tab groups to your local Profile app.",
+  "version": "0.2.0",
+  "permissions": [
+    "nativeMessaging",
+    "tabs",
+    "tabGroups",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "incognito": "not_allowed"
+}
