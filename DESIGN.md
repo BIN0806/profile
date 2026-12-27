@@ -60,7 +60,7 @@ Reserve pine and mint for primary actions, selections and focus. Pair color with
 - Keep global profile actions, connections and appearance in the sidebar. At widths below 840px, Menu reveals the same controls. At 680px and below use a single column and 16px body text.
 - Use 4px spacing increments, 44px minimum action targets and a visible keyboard focus outline. Separate sections with space or a hairline. Reserve elevation for the monitor and dialogs.
 - Use the same coordinates for the placement indicator and preview. Focus or hover links them. Selecting a placement pins its highlight. Keep automatic placements out of the drawing until coordinates exist.
-- Render the CS template through the same diagram as saved sessions. Its references are editable before launch.
+- Render the template through the same diagram as saved sessions. Use generic app categories on the home screen and identify the actual integrations in the editor.
 - Give each pending action its own feedback. Keep launch decisions scoped to the profile, clear one-time approvals on use and keep confirmation dialogs keyboard accessible.
 - Use a single 140ms ease-out for color feedback. Disable transitions when the operating system requests reduced motion.
 

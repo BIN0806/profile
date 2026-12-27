@@ -31,7 +31,7 @@ import {
   selectDesktop,
 } from "./Live";
 const mark = new URL("./mark.svg", import.meta.url).href;
-const betaLabel = "Profile Beta 0.4";
+const betaLabel = "Profile Beta 0.5";
 
 const policies = { ask: "Ask before moving", leave: "Keep in place", move: "Move verified match" };
 const cases = {
@@ -81,13 +81,13 @@ const entry = (
 });
 const blank = (sample: boolean): Setup => ({
   id: crypto.randomUUID(),
-  name: sample ? "CS" : "",
+  name: sample ? "Study" : "",
   desktop: sample,
   days: 30,
   items: sample
     ? [
-        entry("chrome", "Course tabs", "topLeft", "CS"),
-        entry("codex", "Algorithms", "bottomLeft"),
+        entry("chrome", "Course tabs", "topLeft", "Study"),
+        entry("codex", "Chatbots", "bottomLeft"),
         entry("note", "Class notes", "right"),
       ]
     : [entry()],
@@ -414,7 +414,7 @@ function App() {
                 label="Profile name"
                 autoFocus
                 maxLength={80}
-                placeholder="e.g. CS"
+                placeholder="e.g. Study"
                 value={draft.name}
                 onChange={(e) => patch({ name: e.target.value })}
               />
@@ -469,7 +469,7 @@ function App() {
                       <RequiredField
                         label="Window label"
                         disabled={session}
-                        placeholder="e.g. Algorithms"
+                        placeholder="e.g. Chatbots"
                         value={i.label}
                         onChange={(e) => update(i, { label: e.target.value })}
                       />
@@ -839,7 +839,7 @@ function App() {
                     <Plus size={16} />
                     Create a profile
                   </button>
-                  <button onClick={() => create(true)}>Use CS template</button>
+                  <button onClick={() => create(true)}>Use template</button>
                 </div>
                 <small>You can edit the template before saving. No apps will open.</small>
               </div>

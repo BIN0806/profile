@@ -30,7 +30,7 @@
   };
   const finish = (success) => window.__TAURI_INTERNALS__.invoke("finish_smoke", { step, success });
   try {
-    await wait(() => button("Use CS template") || button("Preview launch"));
+    await wait(() => button("Use template") || button("Preview launch"));
     step = "beta label";
     const label = document.querySelector("footer small")?.textContent;
     if (!/^Profile Beta 0\.\d+$/.test(label) || document.title !== label) throw Error(step);
@@ -51,20 +51,30 @@
       step = "reopen from disk";
       await wait(
         () =>
-          document.querySelector("main h1").textContent === "CS" &&
+          document.querySelector("main h1").textContent === "Study" &&
           document.querySelectorAll(".row").length === 3 &&
           document.querySelector(".row .where").innerText === "Upper left",
       );
     } else {
-      await click("Use CS template");
+      step = "general template preview";
+      const sample = document.querySelector(".sample");
+      if (
+        sample?.querySelector("h2")?.textContent !== "Template" ||
+        sample.querySelectorAll(".screen b")[1]?.textContent !== "Chatbots" ||
+        sample.querySelector("small")?.textContent !==
+          "Web browser and AI chatbot on the left, note-taking software on the right."
+      )
+        throw Error(step);
+      await click("Use template");
       if (!button("Import tabs JSON")) throw Error("Missing tab import");
       step = "three windows";
       const cards = [...document.querySelectorAll("form fieldset")];
+      if (cards[1].querySelector("input").value !== "Chatbots") throw Error(step);
       field(
         cards[1].querySelectorAll("input")[1],
         "codex://threads/11111111-1111-4111-8111-111111111111",
       );
-      field(cards[2].querySelectorAll("input")[1], "Course/Algorithms.md");
+      field(cards[2].querySelectorAll("input")[1], "School/Notes.md");
       await click("Save setup");
       await click("Update session");
       field(document.querySelectorAll("form fieldset select")[1], "full");

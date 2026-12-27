@@ -166,7 +166,7 @@ export function TemplatePreview({ items }: { items: Item[] }) {
   const [hover, point] = useState("");
   return (
     <div className="sample">
-      <h2>CS template</h2>
+      <h2>Template</h2>
       <Screens
         items={items}
         frames={items.map((i) => placement(i, ""))}
@@ -174,7 +174,10 @@ export function TemplatePreview({ items }: { items: Item[] }) {
         active={hover || items[0].id}
         onHover={point}
       />
-      <small>Chrome and Codex on the left, Obsidian on the right.</small>
+      <small>
+        <span>Web browser and AI chatbot on the left,</span>{" "}
+        <span>note-taking software on the right.</span>
+      </small>
     </div>
   );
 }

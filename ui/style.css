@@ -903,6 +903,10 @@ dialog p {
 .sample small {
   text-align: center;
 }
+.sample small span {
+  display: inline-block;
+  text-wrap: balance;
+}
 /* The diagram is a view of the real layout, including overlapping or tiny panes. */
 .maps {
   display: grid;

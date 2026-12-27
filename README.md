@@ -1,4 +1,4 @@
-# Profile Beta 0.4
+# Profile Beta 0.5
 
 [GitHub](https://github.com/BIN0806/profile) · [Beta history](https://github.com/BIN0806/profile/tags) · [Build on macOS](#build-and-verification) · [Windows pilot](WINDOWS.md)
 
@@ -14,13 +14,13 @@ The window list and **Window layout** share the same coordinates. Hover over a w
 
 You can check **Saved setup** or **History** and return to **Latest session** to continue a launch recovery. Saving edits or restoring another revision clears the previous launch result.
 
-## Set up CS
+## Set up your first profile
 
 1. Open **Connections**. Use **Accessibility settings** to allow Profile to identify and arrange windows. If macOS requests access, review the request and use **Check again**. A changed signature after rebuilding may require another approval.
-2. Choose **Use CS template**. It starts with Chrome in the upper left, a native Codex chat in the lower left, and Obsidian on the right. It defaults to a separate desktop and 30 days of history. The template is editable. Fill in each reference before launching.
+2. Choose **Use template**. The editable **Study** profile puts a web browser in the upper left, an AI chatbot in the lower left and note-taking software on the right. The editor starts with Chrome, Codex and Obsidian. You can change each window type and reference before saving. The defaults are a separate desktop and 30 days of history.
 3. For Chrome, select a live group or choose **Import tabs JSON** and try [the example](Examples/CS-tabs.json). Use your own links if preferred. A group name alone cannot restore tabs.
 4. In Codex, open the desired chat, press **⌘⌥L**, paste its link and choose **Check chat link**. To include more chats, use **Add window** once per chat and give each its own placement. Keep the conversations available in the sidebar.
-5. Enter a note such as `School/CS/Algorithms.md` or change the item to **Obsidian workspace** and enter `School/Course`. Workspaces need the plugin below.
+5. Enter a note such as `School/Notes.md` or change the item to **Obsidian workspace** and enter `School/Course`. Workspaces need the plugin below.
 6. Choose **Save setup**. Expand **Permissions for the next launch** to approve the indicated items before switching desktops. These choices clear on launch. You can also review individual requests after launch.
 7. Choose **Resume**. Let Profile finish before typing or switching applications. Return to Profile for any items that need attention. **Retry** acts on the affected item. If Profile cannot confirm the desktop, choose **Retry desktop**, **Open here once**, or **Cancel**. It never silently chooses the current desktop.
 8. Arrange the windows. **Capture layout** saves the current verified positions immediately. Automatic saving waits for two stable samples about six seconds apart. Give recent changes time to settle before closing windows. Use **Window layout** to review the arrangement.
@@ -99,7 +99,7 @@ git worktree add --detach ../profile-beta-0.3 beta-0.3
 
 To change the current checkout instead, commit or stash any edits, run `git switch --detach beta-0.3`, then return with `git switch main`. Switching source code leaves the installed app and your local profiles alone. Rebuild to test a different beta. Back up your application data before running an older build against it.
 
-For development, `npm run beta` checks the labels. To start a future iteration such as Beta 0.5, run `npm run beta -- 0.5`. This updates the package and interface labels locally. Test the build before committing and tagging it. Keep every iteration in beta until the project owner explicitly approves a stable release.
+For development, `npm run beta` checks the labels. To start a new iteration, replace `0.x` in `npm run beta -- 0.x` with the next beta number. This updates the package and interface labels locally. Test the build before committing and tagging it. Keep every iteration in beta until the project owner explicitly approves a stable release.
 
 ## Build and check the Swift probe
 
