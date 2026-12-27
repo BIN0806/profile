@@ -1,4 +1,4 @@
-// npm run beta checks the working tree. npm run beta -- 0.4 prepares the next beta.
+// npm run beta checks the working tree. npm run beta -- 0.5 prepares the next beta.
 // Only the project’s own fields are edited, leaving dependency versions untouched.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

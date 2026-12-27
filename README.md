@@ -1,10 +1,18 @@
-# Profile Beta 0.3
+# Profile Beta 0.4
 
 [GitHub](https://github.com/BIN0806/profile) · [Beta history](https://github.com/BIN0806/profile/tags) · [Build on macOS](#build-and-verification) · [Windows pilot](WINDOWS.md)
 
 Profile saves a named workspace and resumes it in real windows. **Preview launch** simulates the decisions without opening your apps. The Apple Silicon build requires macOS 13 or later. Keep Profile in your Applications folder so permissions and browser registration refer to a stable path.
 
 **Beta status.** Desktop switching currently requires a single display. The individual app integrations have been tested separately. A combined restore after a Mac reboot and a full Windows build still need verification.
+
+## Appearance and window layout
+
+Under **Appearance**, choose **System**, **Light** or **Dark**. System follows your computer. Profile remembers your choice on this device and leaves it out of exported setups.
+
+The window list and **Window layout** share the same coordinates. Hover over a window or focus its placement with the keyboard to locate it in the preview. Click the placement or press Space to keep the highlight. Select it again to release it. For multiple saved display configurations, use the layout selector to inspect each one. **Adapted** indicates a position derived from another configuration. Actual sizes can vary with the app and available display area.
+
+You can check **Saved setup** or **History** and return to **Latest session** to continue a launch recovery. Saving edits or restoring another revision clears the previous launch result.
 
 ## Set up CS
 
@@ -15,7 +23,7 @@ Profile saves a named workspace and resumes it in real windows. **Preview launch
 5. Enter a note such as `School/CS/Algorithms.md` or change the item to **Obsidian workspace** and enter `School/Course`. Workspaces need the plugin below.
 6. Choose **Save setup**. Expand **Permissions for the next launch** to approve the indicated items before switching desktops. These choices clear on launch. You can also review individual requests after launch.
 7. Choose **Resume**. Let Profile finish before typing or switching applications. Return to Profile for any items that need attention. **Retry** acts on the affected item. If Profile cannot confirm the desktop, choose **Retry desktop**, **Open here once**, or **Cancel**. It never silently chooses the current desktop.
-8. Arrange the windows. **Capture layout** saves the current verified positions immediately. Automatic saving waits for two stable samples about six seconds apart. Give recent changes time to settle before closing windows. Use **View window layout** to review the arrangement.
+8. Arrange the windows. **Capture layout** saves the current verified positions immediately. Automatic saving waits for two stable samples about six seconds apart. Give recent changes time to settle before closing windows. Use **Window layout** to review the arrangement.
 
 For other workflows, choose **Create a profile**. Pick an installed application, document or folder, or paste an HTTP(S) URL. The default rule asks before moving an existing match. Some apps reuse windows or enforce minimum sizes. Profile reports failed placement for inspection. An unresolved item can be retried without launching the entire set.
 
@@ -64,7 +72,7 @@ swift build
 swift test
 npm run build
 npm test
-node --test Tools/integrations.test.mjs
+node --test Tools/*.test.mjs
 python3 -m unittest discover -s Tools
 python3 Tools/smoke.py
 bash Tools/package-mac.sh
@@ -91,7 +99,7 @@ git worktree add --detach ../profile-beta-0.3 beta-0.3
 
 To change the current checkout instead, commit or stash any edits, run `git switch --detach beta-0.3`, then return with `git switch main`. Switching source code leaves the installed app and your local profiles alone. Rebuild to test a different beta. Back up your application data before running an older build against it.
 
-For development, `npm run beta` checks the labels. To start a future iteration such as Beta 0.4, run `npm run beta -- 0.4`. This updates the package and interface labels locally. Test the build before committing and tagging it. Keep every iteration in beta until the project owner explicitly approves a stable release.
+For development, `npm run beta` checks the labels. To start a future iteration such as Beta 0.5, run `npm run beta -- 0.5`. This updates the package and interface labels locally. Test the build before committing and tagging it. Keep every iteration in beta until the project owner explicitly approves a stable release.
 
 ## Build and check the Swift probe
 

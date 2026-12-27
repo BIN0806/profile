@@ -1,4 +1,4 @@
-# Profile Beta 0.3 · Windows pilot
+# Profile Beta 0.4 · Windows pilot
 
 The Windows adapter is source code for an initial native build. It has only been type-checked in isolation on macOS. The Mac application and its helper do not run on Windows.
 

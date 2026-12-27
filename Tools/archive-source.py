@@ -11,7 +11,8 @@ title = json.loads((root / "src-tauri/tauri.conf.json").read_text())["app"]["win
 base = title.replace(" ", "-") + "-source"
 files = [
     ".gitignore", "AGENTS.md", "WINDOWS.md", "Package.swift", "package.json", "package-lock.json",
-    "tsconfig.json", "index.html", "src-tauri/build.rs", "src-tauri/tauri.conf.json",
+    "tsconfig.json", "index.html", "public/appearance.js", "DESIGN.md", ".design/design-preferences.json",
+    "src-tauri/build.rs", "src-tauri/tauri.conf.json",
     "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/smoke.js"
 ]
 extensions = {

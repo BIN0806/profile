@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "projectName": "Profile",
+  "productPurpose": "Return to a working desktop with your apps, chats and notes in place.",
+  "targetAudience": "People switching between workspaces on a personal computer",
+  "surfaceMode": "operate",
+  "overallAesthetic": "Native desktop utility with a linked layout preview",
+  "emotionalTone": ["quiet", "spatial", "precise"],
+  "backgroundTreatment": null,
+  "colorPreferences": {
+    "neutralTemperature": "cool",
+    "primaryAccent": "#14634e",
+    "canvasBase": "#fafbf9",
+    "constraints": "Pine on mineral in light mode, mint on graphite in dark mode."
+  },
+  "typographyPreferences": {
+    "bodyFont": "system-ui",
+    "displayFont": "system-ui",
+    "scriptLanguage": "en"
+  },
+  "appearanceMode": "system-both",
+  "motionIntensity": "restrained",
+  "existingDesignSystem": {
+    "hasDesignMd": true,
+    "designMdPath": "DESIGN.md",
+    "componentLibrary": "React and Lucide",
+    "animationStack": "css-transitions"
+  },
+  "approvedByUser": true
+}

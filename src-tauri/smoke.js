@@ -10,7 +10,9 @@
     throw new Error(step);
   };
   const button = (name) =>
-    [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === name && !b.disabled);
+    [...document.querySelectorAll("button")].find(
+      (b) => b.innerText.trim() === name && !b.disabled,
+    );
   const click = async (name) => {
     step = name;
     await trace(name);
@@ -32,6 +34,19 @@
     step = "beta label";
     const label = document.querySelector("footer small")?.textContent;
     if (!/^Profile Beta 0\.\d+$/.test(label) || document.title !== label) throw Error(step);
+    step = "appearance and keyboard import";
+    const root = document.documentElement;
+    const selected = document.querySelector(".appearance input:checked")?.value;
+    const theme =
+      selected === "system"
+        ? matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"
+        : selected;
+    if (!selected || root.dataset.theme !== theme || !button("Import profile")) throw Error(step);
+    for (const mode of ["dark", "light", "system", selected]) {
+      await window.__TAURI_INTERNALS__.invoke("appearance", { mode });
+    }
     if (button("Preview launch")) {
       step = "reopen from disk";
       await wait(
@@ -42,8 +57,9 @@
       );
     } else {
       await click("Use CS template");
+      if (!button("Import tabs JSON")) throw Error("Missing tab import");
       step = "three windows";
-      const cards = [...document.querySelectorAll("fieldset")];
+      const cards = [...document.querySelectorAll("form fieldset")];
       field(
         cards[1].querySelectorAll("input")[1],
         "codex://threads/11111111-1111-4111-8111-111111111111",
@@ -51,7 +67,7 @@
       field(cards[2].querySelectorAll("input")[1], "Course/Algorithms.md");
       await click("Save setup");
       await click("Update session");
-      field(document.querySelectorAll("fieldset select")[1], "full");
+      field(document.querySelectorAll("form fieldset select")[1], "full");
       await click("Save session");
       step = "changed session";
       await wait(() => document.querySelector(".row .where")?.innerText === "Full area");
@@ -60,6 +76,7 @@
       await wait(() => document.querySelector(".row .where")?.innerText === "Upper left");
       await click("History");
       await click("Restore this session");
+      if (!document.querySelector("dialog.confirm[open]")) throw Error("Missing confirmation");
       await click("Confirm restore");
       await click("Preview launch");
       step = "initial preview";
@@ -86,9 +103,16 @@
       });
       if (result.rows?.[0]?.state !== "protected") throw Error(step);
       const layout = document.querySelector("details.layout");
-      if (!layout) throw Error(step);
-      layout.open = true;
+      if (!layout?.open) throw Error("Missing initial preview");
       await wait(() => document.querySelectorAll(".screen span").length === 3);
+      step = "linked preview";
+      const placement = document.querySelector(".row .where");
+      placement.click();
+      await wait(
+        () =>
+          placement.getAttribute("aria-pressed") === "true" &&
+          document.querySelector(".screen span.lit")?.title === "Course tabs",
+      );
       step = "save, update, restore and preview";
     }
     await finish(true);

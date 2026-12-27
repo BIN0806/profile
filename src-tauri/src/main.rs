@@ -27,6 +27,18 @@ fn now() -> i64 {
 }
 const LOCK: &str = "Workspace busy. Try again.";
 
+// Keep the native title bar in sync with Profile without changing the OS preference.
+#[tauri::command]
+fn appearance(window: tauri::Window, mode: &str) -> Result<()> {
+    let theme = match mode {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        "system" => None,
+        _ => return Err("Choose System, Light or Dark.".into()),
+    };
+    window.set_theme(theme).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn profiles(state: State<Workspace>) -> Result<Vec<store::Record>> {
     let db = state.db.lock().map_err(|_| LOCK)?;
@@ -122,6 +134,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            appearance,
             profiles,
             history,
             update,
@@ -140,6 +153,7 @@ fn main() {
         ]);
     #[cfg(not(feature = "smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        appearance,
         profiles,
         history,
         update,

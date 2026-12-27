@@ -2,18 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  AppWindow,
-  BookOpen,
-  ChevronRight,
-  CircleHelp,
+  Check,
+  PanelLeft,
+  PanelsTopLeft,
   Clock3,
-  CodeXml,
   Database,
-  File,
-  Folder,
-  Globe,
   History,
-  Layers,
   LayoutGrid,
   Monitor,
   Pencil,
@@ -25,30 +19,20 @@ import {
   X,
 } from "lucide-react";
 import "./style.css";
-import { ChromeLink, Live, parseGroup, ChatReference, Integrations, selectDesktop } from "./Live";
+import { kinds, positions, Icon, WindowList, TemplatePreview } from "./Windows";
+import { Appearance, ImportJSON, RequiredField } from "./Controls";
+import {
+  ChromeLink,
+  Live,
+  type LaunchResult,
+  parseGroup,
+  ChatReference,
+  Integrations,
+  selectDesktop,
+} from "./Live";
 const mark = new URL("./mark.svg", import.meta.url).href;
-const betaLabel = "Profile Beta 0.3";
+const betaLabel = "Profile Beta 0.4";
 
-const kinds = {
-  app: ["Application", "App name or path", AppWindow],
-  file: ["File", "File path", File],
-  folder: ["Folder", "Folder path", Folder],
-  url: ["Web page", "https://example.com", Globe],
-  chrome: ["Chrome group", "Group name", Layers],
-  codex: ["Codex chat", "codex://threads/…", CodeXml],
-  note: ["Obsidian note", "Vault/Note.md or obsidian://open link", BookOpen],
-  workspace: ["Obsidian workspace", "Vault/Workspace name", LayoutGrid],
-} as const;
-const positions = {
-  auto: "Automatic",
-  left: "Left half",
-  right: "Right half",
-  topLeft: "Upper left",
-  bottomLeft: "Lower left",
-  topRight: "Upper right",
-  bottomRight: "Lower right",
-  full: "Full area",
-};
 const policies = { ask: "Ask before moving", leave: "Keep in place", move: "Move verified match" };
 const cases = {
   missing: "Windows are closed",
@@ -82,7 +66,12 @@ const sources: Record<string, string> = {
 };
 const date = (time: number) =>
   new Date(time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const entry = (kind: Kind = "app", label = "", layout: Item["layout"] = "auto", target = ""): Item => ({
+const entry = (
+  kind: Kind = "app",
+  label = "",
+  layout: Item["layout"] = "auto",
+  target = "",
+): Item => ({
   id: crypto.randomUUID(),
   kind,
   label,
@@ -103,132 +92,18 @@ const blank = (sample: boolean): Setup => ({
       ]
     : [entry()],
 });
+const sampleWindows = blank(true).items;
 const options = (map: Record<string, string>) =>
   Object.entries(map).map(([v, n]) => (
     <option key={v} value={v}>
       {n}
     </option>
   ));
-function Icon({ item }: { item: Item }) {
-  const Glyph = kinds[item.kind][2];
-  return (
-    <span className={"glyph " + item.kind}>
-      <Glyph size={19} />
-    </span>
-  );
-}
-function Tile({ position }: { position: string }) {
-  return (
-    <span aria-hidden className={"tile " + position}>
-      <i />
-    </span>
-  );
-}
-function LayoutMap({ items }: { items: Item[] }) {
-  const [choice, select] = useState("");
-  const keys = Array.from(new Set(items.flatMap((i) => Object.keys(i.frames ?? {}))));
-  const display = keys.includes(choice) ? choice : keys[0];
-  const presets: Record<string, number[]> = {
-    left: [0, 0, 0, 0.5, 1],
-    right: [0, 0.5, 0, 0.5, 1],
-    full: [0, 0, 0, 1, 1],
-    topLeft: [0, 0, 0, 0.5, 0.5],
-    topRight: [0, 0.5, 0, 0.5, 0.5],
-    bottomLeft: [0, 0, 0.5, 0.5, 0.5],
-    bottomRight: [0, 0.5, 0.5, 0.5, 0.5],
-  };
-  const frames = items.map((i) => i.frames?.[display] ?? presets[i.layout]);
-  if (!frames.some(Boolean)) return null;
-  return (
-    <details className="layout">
-      <summary>View window layout</summary>
-      {keys.length > 1 && (
-        <select
-          aria-label="Display arrangement"
-          value={display}
-          onChange={(e) => select(e.target.value)}
-        >
-          {keys.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      )}
-      <div className="maps">
-        {(display || "Primary display").split("|").map((screen, n) => (
-          <div key={n}>
-            <small>{screen}</small>
-            <div className="screen">
-              {frames.map(
-                (f, k) =>
-                  f &&
-                  f[0] === n && (
-                    <span
-                      key={k}
-                      title={items[k].label}
-                      style={{
-                        left: f[1] * 100 + "%",
-                        top: f[2] * 100 + "%",
-                        width: f[3] * 100 + "%",
-                        height: f[4] * 100 + "%",
-                      }}
-                    >
-                      {k + 1} · {items[k].label}
-                    </span>
-                  ),
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-      {items.map((i, n) => (
-        <small key={i.id}>
-          {n + 1} · {i.label} · {frames[n] ? "Display " + (frames[n][0] + 1) : "Automatic"}
-        </small>
-      ))}
-    </details>
-  );
-}
-function WindowList({ items }: { items: Item[] }) {
-  return (
-    <>
-      <LayoutMap items={items} />
-      <div className="panel rows">
-        {items.map((i) => (
-          <div className="row" key={i.id}>
-            <Icon item={i} />
-            <div className="detail">
-              <b>{i.label}</b>
-              <small title={i.target}>{i.target}</small>
-              {i.browser && (
-                <details>
-                  <summary>
-                    {i.browser.urls.length} tabs ·{" "}
-                    {i.browser.source ? i.browser.tracking + " tracking" : "Saved URLs"}
-                  </summary>
-                  {i.browser.urls.map((url, n) => (
-                    <small key={n} title={url}>
-                      {url}
-                    </small>
-                  ))}
-                </details>
-              )}
-              {i.kind === "codex" && <small>Native window · Verify chat ID on open</small>}
-            </div>
-            <span className="where">
-              <Tile position={i.layout} />
-              {Object.keys(i.frames ?? {}).length ? "Captured" : positions[i.layout]}
-            </span>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
 function Settings({ draft, patch }: { draft: Setup; patch: (p: Partial<Setup>) => void }) {
   return (
     <div className="panel settings">
       <label>
-        <Monitor size={20} />
+        <Monitor size={18} />
         <span>
           <b>Open in a separate desktop</b>
           <small>Return to the same desktop on later launches.</small>
@@ -240,7 +115,7 @@ function Settings({ draft, patch }: { draft: Setup; patch: (p: Partial<Setup>) =
         />
       </label>
       <label>
-        <History size={20} />
+        <History size={18} />
         <span>
           <b>Session history</b>
           <small>The latest session is always kept.</small>
@@ -248,7 +123,9 @@ function Settings({ draft, patch }: { draft: Setup; patch: (p: Partial<Setup>) =
         <select
           aria-label="History period"
           value={draft.days ?? "all"}
-          onChange={(e) => patch({ days: e.target.value === "all" ? null : Number(e.target.value) })}
+          onChange={(e) =>
+            patch({ days: e.target.value === "all" ? null : Number(e.target.value) })
+          }
         >
           {[7, 14, 30, 60, 90, 365].map((d) => (
             <option key={d} value={d}>
@@ -270,8 +147,23 @@ function App() {
   const [history, setHistory] = useState<Session[]>([]);
   const [picked, pick] = useState(0);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [reports, setReports] = useState<Record<string, LaunchResult | undefined>>({});
+  const main = useRef<HTMLElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  const restore = useRef<HTMLDialogElement>(null);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (error) {
+      alert.current?.focus({ preventScroll: true });
+      alert.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [error]);
+  useEffect(() => {
+    if (confirm) restore.current?.showModal();
+  }, [confirm]);
   const [scenario, setScenario] = useState("missing");
   const [plan, setPlan] = useState<Plan | null>(null);
   const previewQueue = useRef(Promise.resolve());
@@ -284,12 +176,16 @@ function App() {
         ? err
         : err instanceof Error
           ? err.message
-          : "Unable to save. Check the fields and try again.",
+          : "Profile could not complete that action. Try again.",
     );
   async function load(prefer?: string) {
     const result = await invoke<Workspace[]>("profiles");
     setRecords(result);
-    setId(prefer || result[0]?.setup.id || "");
+    setId((previous) =>
+      result.some((p) => p.setup.id === (prefer || previous))
+        ? prefer || previous
+        : result[0]?.setup.id || "",
+    );
     setReady(true);
   }
   useEffect(() => {
@@ -319,6 +215,10 @@ function App() {
   }, [id, mode, scenario]);
   async function go(next: Mode, record = selected) {
     if (!record || busy) return;
+    if (menu) {
+      setMenu(false);
+      main.current?.focus();
+    }
     if (next === "preview" && mode === "preview") return;
     setConfirm(false);
     setError("");
@@ -346,6 +246,7 @@ function App() {
     setId(record.setup.id);
   }
   function create(sample = false) {
+    setMenu(false);
     setDraft(blank(sample));
     setMode("edit");
     setError("");
@@ -367,11 +268,13 @@ function App() {
         expected: records.find((r) => r.setup.id === key)?.current.revision ?? 0,
         edit,
       });
+      setReports((previous) => ({ ...previous, [key]: undefined }));
       await load(key);
       setMode("latest");
       setDraft(null);
       setConfirm(false);
     } catch (e) {
+      setConfirm(false);
       setProblem(e);
     } finally {
       setBusy(false);
@@ -389,32 +292,62 @@ function App() {
         : "Edit saved setup";
   return (
     <div className="shell">
-      <aside>
+      <aside
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && menu && !document.querySelector("dialog[open]")) {
+            setMenu(false);
+            menuToggle.current?.focus();
+          }
+        }}
+      >
         <div className="brand">
-          <img src={mark} alt="" width={33} />
+          <img src={mark} alt="" width={32} height={32} />
           Profile
+          <button
+            type="button"
+            className="menu"
+            ref={menuToggle}
+            aria-controls="library"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <PanelLeft size={16} /> Menu
+          </button>
         </div>
-        <button className="new" disabled={editing || busy || !ready} onClick={() => create()}>
-          <Plus size={17} />
-          New profile
-        </button>
-        <div className="cap">
-          Profiles <span>{records.length}</span>
-        </div>
-        <label className="import">
-          Import profile
-          <input
-            hidden
-            type="file"
-            accept=".json"
+        <div className={"library" + (menu ? " expanded" : "")} id="library">
+          <button className="new" disabled={editing || busy || !ready} onClick={() => create()}>
+            <Plus size={17} />
+            New profile
+          </button>
+          <div className="cap">
+            Profiles <span>{records.length}</span>
+          </div>
+          <nav aria-label="Profiles">
+            {records.map(({ setup: p }, i) => (
+              <button
+                key={p.id}
+                disabled={editing || busy}
+                aria-current={id === p.id && !isNew ? "page" : undefined}
+                className={id === p.id && !isNew ? "chosen" : ""}
+                onClick={() => go("latest", records[i])}
+              >
+                <PanelsTopLeft size={18} />
+                <span title={p.name}>{p.name}</span>
+                {id === p.id && !isNew && <Check size={16} />}
+              </button>
+            ))}
+          </nav>
+          <ImportJSON
+            label="Import profile"
             disabled={editing || busy}
             onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
               try {
-                if (f.size > 5000000) throw Error("Profile file too large.");
+                if (f.size > 5000000) throw Error("Choose a profile JSON file under 5 MB.");
                 const incoming = await invoke<Setup>("read_setup", { raw: await f.text() });
+                setMenu(false);
                 setDraft(incoming);
                 setMode("edit");
                 setError("");
@@ -423,44 +356,27 @@ function App() {
               }
             }}
           />
-        </label>
-        <nav>
-          {records.map(({ setup: p }, i) => (
-            <button
-              key={p.id}
-              disabled={editing || busy}
-              className={id === p.id ? "chosen" : ""}
-              onClick={() => go("latest", records[i])}
-            >
-              <span className="avatar">{p.name.slice(0, 2).toUpperCase()}</span>
-              <span>{p.name}</span>
-            </button>
-          ))}
-        </nav>
-        <Integrations onError={setProblem} />
-        <footer>
-          <Database size={16} />
-          <div>
-            Stored locally<small>{betaLabel}</small>
-          </div>
-        </footer>
+          <Integrations onError={setProblem} />
+          <Appearance />
+          <footer>
+            <Database size={16} />
+            <div>
+              Stored locally<small>{betaLabel}</small>
+            </div>
+          </footer>
+        </div>
       </aside>
-      <main>
-        <header>
-          <span>Profiles</span>
-          <ChevronRight size={15} />
-          <b>{editing ? heading : (selected?.setup.name ?? "Overview")}</b>
-        </header>
+      <main tabIndex={-1} ref={main}>
         {error && (
-          <div className="error" role="alert">
+          <div className="error" role="alert" tabIndex={-1} ref={alert}>
             {error}{" "}
             <button
               onClick={() => {
                 setError("");
-                void load(id).catch(setProblem);
+                if (!draft) void load(id).catch(setProblem);
               }}
             >
-              Refresh
+              {draft ? "Dismiss" : "Refresh"}
             </button>
           </div>
         )}
@@ -470,7 +386,9 @@ function App() {
             onSubmit={(e) => {
               e.preventDefault();
               void save(
-                session ? { action: "session", items: draft.items } : { action: "save", setup: draft },
+                session
+                  ? { action: "session", items: draft.items }
+                  : { action: "save", setup: draft },
               );
             }}
           >
@@ -489,29 +407,27 @@ function App() {
                 <X size={17} />
               </button>
             </div>
-            {session && <p>Changes affect the latest session only. Your saved setup stays intact.</p>}
+            {!isNew && <p className="editing-name">{draft.name}</p>}
+            {session && <p>Only the latest session will change.</p>}
             {!session && !settings && (
-              <label className="field">
-                Profile name
-                <input
-                  required
-                  autoFocus
-                  maxLength={80}
-                  placeholder="e.g. CS"
-                  value={draft.name}
-                  onChange={(e) => patch({ name: e.target.value })}
-                />
-              </label>
+              <RequiredField
+                label="Profile name"
+                autoFocus
+                maxLength={80}
+                placeholder="e.g. CS"
+                value={draft.name}
+                onChange={(e) => patch({ name: e.target.value })}
+              />
             )}
             {!session && <Settings draft={draft} patch={patch} />}
             {!settings && (
               <>
                 <div className="line section">
                   <h2>Windows</h2>
-                  <small>One entry per window</small>
+                  <small>One app or reference per window</small>
                 </div>
                 {draft.items.map((i, n) => (
-                  <fieldset key={i.id} className="panel item">
+                  <fieldset key={i.id} aria-label={"Window " + (n + 1)} className="panel item">
                     <div className="line">
                       <Icon item={i} />
                       <b>Window {n + 1}</b>
@@ -550,28 +466,22 @@ function App() {
                           ))}
                         </select>
                       </label>
-                      <label>
-                        Window label
-                        <input
-                          required
-                          disabled={session}
-                          placeholder="e.g. Algorithms"
-                          value={i.label}
-                          onChange={(e) => update(i, { label: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                    <label>
-                      Reference
-                      <input
-                        required
-                        value={i.target}
-                        placeholder={kinds[i.kind][1]}
-                        onChange={(e) =>
-                          update(i, { target: e.target.value, frames: {}, browser: null })
-                        }
+                      <RequiredField
+                        label="Window label"
+                        disabled={session}
+                        placeholder="e.g. Algorithms"
+                        value={i.label}
+                        onChange={(e) => update(i, { label: e.target.value })}
                       />
-                    </label>
+                    </div>
+                    <RequiredField
+                      label="Reference"
+                      value={i.target}
+                      placeholder={kinds[i.kind][1]}
+                      onChange={(e) =>
+                        update(i, { target: e.target.value, frames: {}, browser: null })
+                      }
+                    />
                     {["app", "file", "folder"].includes(i.kind) && (
                       <button
                         className="browse"
@@ -611,7 +521,9 @@ function App() {
                     {i.kind === "chrome" && (
                       <div className="actions">
                         {!i.browser && (
-                          <small>Select a named group or import its web tabs to enable restore.</small>
+                          <small>
+                            Select a named group or import its web tabs to enable restore.
+                          </small>
                         )}
                         <ChromeLink
                           onPick={(group) =>
@@ -626,38 +538,34 @@ function App() {
                             })
                           }
                         />
-                        <label className="import">
-                          Import tabs JSON
-                          <input
-                            type="file"
-                            hidden
-                            accept=".json"
-                            onChange={async (e) => {
-                              const f = e.target.files?.[0];
-                              e.target.value = "";
-                              if (!f) return;
-                              try {
-                                if (f.size > 500000) throw Error("Group file too large.");
-                                const group = parseGroup(await f.text());
-                                update(i, {
-                                  target: group.name,
-                                  browser: {
-                                    urls: group.urls,
-                                    tracking: i.browser?.tracking ?? "group",
-                                  },
-                                });
-                                setError("");
-                              } catch (e) {
-                                setProblem(e);
-                              }
-                            }}
-                          />
-                        </label>
+                        <ImportJSON
+                          label="Import tabs JSON"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!f) return;
+                            try {
+                              if (f.size > 500000)
+                                throw Error("Choose a tabs JSON file under 500 KB.");
+                              const group = parseGroup(await f.text());
+                              update(i, {
+                                target: group.name,
+                                browser: {
+                                  urls: group.urls,
+                                  tracking: i.browser?.tracking ?? "group",
+                                },
+                              });
+                              setError("");
+                            } catch (e) {
+                              setProblem(e);
+                            }
+                          }}
+                        />
                         {i.browser && (
                           <>
                             <small>
-                              {i.browser.urls.length} tabs ·{" "}
-                              {i.browser.source ? "Linked" : "Snapshot only"}
+                              {i.browser.urls.length} {i.browser.urls.length === 1 ? "tab" : "tabs"}{" "}
+                              · {i.browser.source ? "Linked" : "Snapshot only"}
                             </small>
                             <select
                               aria-label="Tab tracking"
@@ -705,7 +613,7 @@ function App() {
                     disabled={draft.items.length >= 100}
                     onClick={() => patch({ items: [...draft.items, entry()] })}
                   >
-                    <Plus size={15} />
+                    <Plus size={16} />
                     Add window
                   </button>
                 )}
@@ -724,7 +632,13 @@ function App() {
                 Cancel
               </button>
               <button disabled={busy} className="primary" type="submit">
-                {session ? "Save session" : settings ? "Save settings" : "Save setup"}
+                {busy
+                  ? "Saving…"
+                  : session
+                    ? "Save session"
+                    : settings
+                      ? "Save settings"
+                      : "Save setup"}
               </button>
             </div>
           </form>
@@ -732,27 +646,50 @@ function App() {
           <div>
             <div className="line title">
               <h1>{selected.setup.name}</h1>
-              <button aria-label="Profile settings" onClick={() => go("settings")}>
+              <button
+                title="Profile settings"
+                disabled={busy}
+                aria-label="Profile settings"
+                onClick={() => go("settings")}
+              >
                 <Settings2 size={17} />
               </button>
-              <button onClick={() => go("preview")}>
+              <button
+                disabled={busy}
+                aria-pressed={mode === "preview"}
+                onClick={() => go("preview")}
+              >
                 <LayoutGrid size={16} />
                 Preview launch
               </button>
             </div>
             <p className="sub">
-              <Monitor size={16} />
-              {selected.setup.desktop ? "Separate desktop" : "Current desktop"} <span>·</span>{" "}
-              <Clock3 size={15} /> {date(selected.current.time)}
+              <span>
+                <Monitor size={16} />
+                {selected.setup.desktop ? "Separate desktop" : "Current desktop"}
+              </span>
+              <span>
+                <Clock3 size={16} /> Last saved {date(selected.current.time)}
+              </span>
             </p>
             {mode === "latest" && (
-              <Live key={id} profile={selected} onUpdate={() => load(id)} onError={setProblem} />
+              <Live
+                key={id}
+                profile={selected}
+                onUpdate={() => load()}
+                onError={setProblem}
+                busy={busy}
+                setBusy={setBusy}
+                result={reports[id]}
+                onResult={(result) => setReports((prev) => ({ ...prev, [id]: result }))}
+              />
             )}
-            <div className="tabs">
+            <div className="tabs" role="group" aria-label="Profile views">
               {(["latest", "baseline", "history"] as const).map((key, n) => (
                 <button
                   disabled={busy}
                   key={key}
+                  aria-pressed={mode === key}
                   className={mode === key ? "active" : ""}
                   onClick={() => go(key)}
                 >
@@ -764,8 +701,8 @@ function App() {
               <>
                 <h2>Preview launch</h2>
                 <p>
-                  Simulate the launch rules for this session. This preview leaves your apps and desktops
-                  untouched.
+                  Simulate the launch rules for this session. This preview leaves your apps and
+                  desktops untouched.
                 </p>
                 <label className="field">
                   Simulated state
@@ -779,7 +716,8 @@ function App() {
                     {options(cases)}
                   </select>
                 </label>
-                <div className="panel">
+                <div className="panel decisions" aria-live="polite">
+                  {!plan && !error && <small>Checking launch rules…</small>}
                   {plan?.rows.map((r) => (
                     <div className="row" key={r.id}>
                       <ShieldCheck size={18} />
@@ -815,7 +753,7 @@ function App() {
                 </label>
                 {revision && (
                   <>
-                    <WindowList items={revision.items} />
+                    <WindowList key={revision.revision} items={revision.items} />
                     {revision.revision !== selected.current.revision && (
                       <button disabled={busy} onClick={() => setConfirm(true)}>
                         <RotateCcw size={16} />
@@ -827,33 +765,47 @@ function App() {
               </>
             ) : (
               <>
-                <div className="line section">
-                  <h2>Windows</h2>
-                  <button disabled={busy} onClick={() => go(mode === "latest" ? "session" : "edit")}>
-                    <Pencil size={15} />
-                    {mode === "latest" ? "Update session" : "Edit setup"}
-                  </button>
-                </div>
-                <WindowList items={mode === "latest" ? selected.current.items : selected.setup.items} />
+                <WindowList
+                  key={id + mode}
+                  items={mode === "latest" ? selected.current.items : selected.setup.items}
+                  action={
+                    <button
+                      className="edit-link"
+                      disabled={busy}
+                      onClick={() => go(mode === "latest" ? "session" : "edit")}
+                    >
+                      <Pencil size={16} />
+                      {mode === "latest" ? "Update session" : "Edit setup"}
+                    </button>
+                  }
+                />
                 {mode === "latest" ? (
                   <p className="note">
                     <ShieldCheck size={17} />
-                    Layouts save after stable changes. Existing Codex chats stay protected.
+                    Profile saves stable layout changes and protects open Codex chats.
                   </p>
                 ) : (
                   <button disabled={busy} onClick={() => setConfirm(true)}>
-                    <RotateCcw size={15} />
+                    <RotateCcw size={16} />
                     Use as latest session
                   </button>
                 )}
               </>
             )}
             {confirm && (
-              <div className="panel confirm">
-                <b>Replace your latest session?</b>
-                <p>The previous session will stay in History. The saved setup will stay unchanged.</p>
+              <dialog
+                ref={restore}
+                className="confirm"
+                aria-labelledby="restore-title"
+                onClose={() => setConfirm(false)}
+              >
+                <h2 id="restore-title">Replace your latest session?</h2>
+                <p>
+                  Your saved setup stays the same. You can recover the previous session from
+                  History.
+                </p>
                 <div className="line">
-                  <button disabled={busy} onClick={() => setConfirm(false)}>
+                  <button disabled={busy} onClick={() => restore.current?.close()}>
                     Cancel
                   </button>
                   <button
@@ -870,34 +822,28 @@ function App() {
                     Confirm restore
                   </button>
                 </div>
-              </div>
+              </dialog>
             )}
           </div>
         ) : (
           ready && (
             <div className="welcome">
-              <div className="illustration">
-                <div>
-                  <Globe />
-                  <CodeXml />
+              <div>
+                <h1>Set up your first profile</h1>
+                <p>
+                  Save the apps, chats and notes you use together. Resume them in the same window
+                  layout when you return.
+                </p>
+                <div className="line">
+                  <button className="primary" onClick={() => create()}>
+                    <Plus size={16} />
+                    Create a profile
+                  </button>
+                  <button onClick={() => create(true)}>Use CS template</button>
                 </div>
-                <BookOpen />
+                <small>You can edit the template before saving. No apps will open.</small>
               </div>
-              <h1>Your first workspace</h1>
-              <p>
-                Group the apps, chats and notes you use together. Save their positions and keep earlier
-                sessions within reach.
-              </p>
-              <div className="line">
-                <button className="primary" onClick={() => create()}>
-                  <Plus size={16} />
-                  Create a profile
-                </button>
-                <button onClick={() => create(true)}>Use CS template</button>
-              </div>
-              <small>
-                <CircleHelp size={15} /> The template opens an editor for your own links.
-              </small>
+              <TemplatePreview items={sampleWindows} />
             </div>
           )
         )}

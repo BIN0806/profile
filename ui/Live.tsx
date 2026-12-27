@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Play, Scan, ShieldCheck, Download, RefreshCw, Plug, X } from "lucide-react";
+import { Play, Scan, ShieldCheck, Download, RefreshCw, Plug, X, ScanLine } from "lucide-react";
 import type { Workspace } from "./main";
 
 type Row = { id: string; state: string; message: string };
@@ -21,20 +21,34 @@ type Status = {
   paused: boolean;
 };
 
+export type LaunchResult = { report: Report; here: boolean; references: string };
+
 export function Live({
   profile,
   onUpdate,
   onError,
+  busy,
+  setBusy,
+  result,
+  onResult,
 }: {
+  busy: boolean;
+  setBusy: (state: boolean) => void;
+  result?: LaunchResult;
+  onResult: (next?: LaunchResult) => void;
   profile: Workspace;
   onUpdate: () => Promise<void>;
   onError: (e: unknown) => void;
 }) {
   const id = profile.setup.id;
-  const [running, run] = useState(false);
-  const [report, show] = useState<Report>();
+  const [pending, run] = useState<{ action: string; only: string | null }>();
+  const running = busy || !!pending;
+  const [notice, notify] = useState<Report>();
+  // Autosaves change frames without changing which chat or document a retry targets.
+  const references = JSON.stringify(profile.current.items.map((i) => [i.id, i.kind, i.target]));
+  const launch = result?.references === references ? result : undefined;
+  const here = launch?.here ?? false;
   const [status, setStatus] = useState<Status>();
-  const [here, useHere] = useState(false);
   const [exported, setExport] = useState("");
   const [grants, setGrants] = useState<string[]>([]);
   const labels = profile.current.items;
@@ -62,9 +76,15 @@ export function Live({
       clearInterval(timer);
     };
   }, [id, profile.current.revision]);
-  async function perform(action: string, only: string | null = null, approved = false, current = false) {
+  async function perform(
+    action: string,
+    only: string | null = null,
+    approved = false,
+    current = false,
+  ) {
     if (running) return;
-    run(true);
+    run({ action, only });
+    setBusy(true);
     try {
       const allowOnce = action === "launch" && !only ? grants : [];
       if (action === "launch") setGrants([]);
@@ -84,36 +104,48 @@ export function Live({
         next.message = next.accessibility
           ? "Accessibility is enabled."
           : "Enable Accessibility for Profile in System Settings, then recheck.";
-      if (action === "launch") useHere(current);
-      if (only && next.rows?.length && report?.rows)
-        next.rows = report.rows.map((x) => (x.id === only ? next.rows![0] : x));
-      show(next);
+      if (action === "launch") {
+        const rows = launch?.report.rows;
+        const updated = next.rows?.find((r) => r.id === only);
+        if (only && updated && rows) next.rows = rows.map((x) => (x.id === only ? updated : x));
+        notify(undefined);
+        onResult({ report: next, here: current, references });
+      } else notify(next);
       if (next.saved) await onUpdate();
       setStatus(await invoke<Status>("live_status", { id }));
     } catch (e) {
       onError(e);
     } finally {
-      run(false);
+      run(undefined);
+      setBusy(false);
     }
   }
   return (
-    <section className="live">
+    <section className="live" aria-label="Launch controls" aria-busy={running}>
       <div className="actions">
         <button className="primary" disabled={running} onClick={() => perform("launch")}>
-          <Play size={15} />
-          {running
-            ? "Working…"
+          <Play size={16} />
+          {pending?.action === "launch" && !pending.only
+            ? "Opening…"
             : profile.setup.desktop && status?.space
               ? "Return to " + profile.setup.name
               : "Resume"}
         </button>
-        <button disabled={running || !status?.tracked} onClick={() => perform("capture")}>
+        <button
+          title={
+            status?.tracked
+              ? "Save verified window positions"
+              : "Resume to link windows before capturing their layout"
+          }
+          disabled={running || !status?.tracked}
+          onClick={() => perform("capture")}
+        >
           <Scan size={16} />
-          Capture layout
+          {pending?.action === "capture" ? "Capturing…" : "Capture layout"}
         </button>
         <button disabled={running} onClick={() => perform("status")}>
           <ShieldCheck size={16} />
-          Permissions
+          {pending?.action === "status" ? "Checking…" : "Permissions"}
         </button>
         <button
           disabled={running}
@@ -125,61 +157,68 @@ export function Live({
             }
           }}
         >
-          <Download size={15} />
+          <Download size={16} />
           Export
         </button>
       </div>
-      <small>
-        {status?.paused
-          ? "Automatic saving paused"
-          : status?.suspended
-            ? "Resume to apply the changed setup before tracking those windows."
-            : status?.tracked
-              ? "Watching " +
-                status.tracked +
-                " linked windows · " +
-                (status.last
-                  ? "saved " + new Date(status.last * 1000).toLocaleTimeString()
-                  : "waiting for stable changes")
-              : "Resume to track verified windows"}{" "}
-      </small>
-      {requests.length > 0 && (
-        <details className="consent">
-          <summary>
-            Permissions for the next launch{grants.length ? " · " + grants.length + " allowed" : ""}
-          </summary>
-          <small>
-            Approve these requests before switching desktops, or review each one after launch.
-          </small>
-          {requests.map((item) => (
-            <label key={item.id}>
-              <input
-                type="checkbox"
-                disabled={running}
-                checked={grants.includes(item.id)}
-                onChange={(e) =>
-                  setGrants(
-                    e.target.checked ? [...grants, item.id] : grants.filter((id) => id !== item.id),
-                  )
-                }
-              />
-              <span>
-                <b>{item.label}</b> ·{" "}
-                {item.kind === "codex"
-                  ? "Temporarily use and restore plain clipboard text to check the chat link."
-                  : item.kind === "workspace"
-                    ? "Request a new window. Review the files in Obsidian."
-                    : "Open this note in a new Obsidian window. The active vault may change."}
-              </span>
-            </label>
-          ))}
-        </details>
-      )}
+      <div className="launch-meta">
+        <small role="status">
+          <ScanLine size={16} />
+          {status?.paused
+            ? "Automatic saving paused"
+            : status?.suspended
+              ? "Resume to apply the changed setup before tracking those windows."
+              : status?.tracked
+                ? "Watching " +
+                  status.tracked +
+                  (status.tracked === 1 ? " linked window · " : " linked windows · ") +
+                  (status.last
+                    ? "saved " + new Date(status.last * 1000).toLocaleTimeString()
+                    : "waiting for stable changes")
+                : "Resume to track window positions"}{" "}
+        </small>
+        {requests.length > 0 && (
+          <details className="consent">
+            <summary>
+              Permissions for the next launch
+              {grants.length ? " · " + grants.length + " allowed" : ""}
+            </summary>
+            <small>
+              Approve these requests before switching desktops, or review each one after launch.
+            </small>
+            {requests.map((item) => (
+              <label key={item.id}>
+                <input
+                  type="checkbox"
+                  disabled={running}
+                  checked={grants.includes(item.id)}
+                  onChange={(e) =>
+                    setGrants(
+                      e.target.checked
+                        ? [...grants, item.id]
+                        : grants.filter((id) => id !== item.id),
+                    )
+                  }
+                />
+                <span>
+                  <b>{item.label}</b> ·{" "}
+                  {item.kind === "codex"
+                    ? "Temporarily use and restore plain clipboard text to check the chat link."
+                    : item.kind === "workspace"
+                      ? "Request a new window. Review the files in Obsidian."
+                      : "Open this note in a new Obsidian window. The active vault may change."}
+                </span>
+              </label>
+            ))}
+          </details>
+        )}
+      </div>
       {exported && (
         <div className="panel detailbox">
           <b>Export saved setup</b>
           <p>
-            Review the references, paths and URLs before sharing. Browser pairing and history stay here.
+            Review the references, paths and URLs before sharing. Browser pairing and history stay
+            here.
           </p>
           <textarea
             aria-label="Exported setup"
@@ -207,64 +246,79 @@ export function Live({
           </div>
         </div>
       )}
-      {report && (
-        <div className="panel detailbox" role="status">
-          <div className="line">
-            <b>
-              {report.blocked ||
-                report.message ||
-                report.rows?.filter((r) => r.state === "ready").length +
-                  " of " +
-                  report.rows?.length +
-                  " windows ready"}
-            </b>
-            <button onClick={() => show(undefined)}>Dismiss</button>
-          </div>
-          {report.accessibility === false && (
-            <div className="actions">
-              <button onClick={() => perform("settings")}>Open Accessibility settings</button>
-              <button onClick={() => perform("status")}>Check again</button>
-            </div>
-          )}
-          {report.desktopBlocked && (
-            <div className="actions">
-              <button disabled={running} onClick={() => perform("launch")}>
-                Retry desktop
-              </button>
-              <button disabled={running} onClick={() => perform("launch", null, false, true)}>
-                Open here once
-              </button>
-              <button onClick={() => show(undefined)}>Cancel</button>
-            </div>
-          )}
-          {report.rows?.map((r) => (
-            <div key={r.id} className="result">
-              <div>
-                <b>{labels.find((x) => x.id === r.id)?.label}</b>
-                <small>{r.message}</small>
+      {[notice, launch?.report].map(
+        (report, index) =>
+          report && (
+            <div key={index} className="panel detailbox" role="status">
+              <div className="line">
+                <b>
+                  {report.blocked ||
+                    report.message ||
+                    (report.rows?.filter((r) => r.state === "ready").length ?? 0) +
+                      " of " +
+                      (report.rows?.length ?? 0) +
+                      " windows ready"}
+                </b>
+                <button
+                  disabled={running}
+                  onClick={() => (index === 0 ? notify(undefined) : onResult())}
+                >
+                  Dismiss
+                </button>
               </div>
-              {r.state === "protected" ? (
+              {report.accessibility === false && (
                 <div className="actions">
-                  <button disabled={running} onClick={() => perform("inspect")}>
-                    Inspect Codex
+                  <button onClick={() => perform("settings")}>Open Accessibility settings</button>
+                  <button onClick={() => perform("status")}>Check again</button>
+                </div>
+              )}
+              {report.desktopBlocked && (
+                <div className="actions">
+                  <button disabled={running} onClick={() => perform("launch")}>
+                    Retry desktop
                   </button>
-                  <button disabled={running} onClick={() => perform("launch", r.id, false, here)}>
-                    Retry
+                  <button disabled={running} onClick={() => perform("launch", null, false, true)}>
+                    Open here once
+                  </button>
+                  <button disabled={running} onClick={() => onResult()}>
+                    Cancel
                   </button>
                 </div>
-              ) : r.state === "permission" ? (
-                <button disabled={running} onClick={() => perform("launch", r.id, true, here)}>
-                  Allow once
-                </button>
-              ) : r.state === "attention" ? (
-                <button disabled={running} onClick={() => perform("launch", r.id, false, here)}>
-                  <RefreshCw size={13} />
-                  Retry
-                </button>
-              ) : null}
+              )}
+              {report.rows?.map((r) => (
+                <div key={r.id} className="result">
+                  <div>
+                    <b>{labels.find((x) => x.id === r.id)?.label}</b>
+                    <small>{r.message}</small>
+                  </div>
+                  {pending?.only === r.id ? (
+                    <small>Opening window…</small>
+                  ) : r.state === "protected" ? (
+                    <div className="actions">
+                      <button disabled={running} onClick={() => perform("inspect")}>
+                        {pending?.action === "inspect" ? "Inspecting…" : "Inspect Codex"}
+                      </button>
+                      <button
+                        disabled={running}
+                        onClick={() => perform("launch", r.id, false, here)}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : r.state === "permission" ? (
+                    <button disabled={running} onClick={() => perform("launch", r.id, true, here)}>
+                      Allow once
+                    </button>
+                  ) : r.state === "attention" ? (
+                    <button disabled={running} onClick={() => perform("launch", r.id, false, here)}>
+                      <RefreshCw size={16} />
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          ),
       )}
     </section>
   );
@@ -272,7 +326,12 @@ export function Live({
 
 export function parseGroup(raw: string) {
   if (raw.length > 500000) throw Error("Select a smaller group file.");
-  const input = JSON.parse(raw);
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw Error("Could not read this file. Choose a JSON list of web URLs or a tab group.");
+  }
   const urls = Array.isArray(input) ? input : (input?.urls ?? input?.tabs);
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 100)
     throw Error("Choose a JSON array with 1–100 URLs or a group with tabs.");
@@ -326,7 +385,7 @@ export function ChromeLink({ onPick }: { onPick: (group: Group) => void }) {
       </button>
       {open && (
         <div className="panel detailbox">
-          <small>{message}</small>
+          <small role="status">{message}</small>
           {groups.map((g, i) => (
             <button
               type="button"
@@ -337,7 +396,8 @@ export function ChromeLink({ onPick }: { onPick: (group: Group) => void }) {
                 toggle(false);
               }}
             >
-              {g.name} · {g.urls.length} tabs · {new URL(g.urls[0]).hostname} · {g.source.slice(0, 5)}
+              {g.name} · {g.urls.length} {g.urls.length === 1 ? "tab" : "tabs"} ·{" "}
+              {new URL(g.urls[0]).hostname} · {g.source.slice(0, 5)}
             </button>
           ))}
           <button type="button" disabled={busy} onClick={refresh}>
@@ -346,8 +406,8 @@ export function ChromeLink({ onPick }: { onPick: (group: Group) => void }) {
           <details>
             <summary>Connect a browser profile</summary>
             <p>
-              Load integrations/chrome as an unpacked Chrome extension. Register only its ID. This lets
-              the extension exchange group URLs and open tabs through Profile on this Mac.
+              Load integrations/chrome as an unpacked Chrome extension. Register only its ID. This
+              lets the extension exchange group URLs and open tabs through Profile on this Mac.
             </p>
             <input
               aria-label="Chrome extension ID"
@@ -394,8 +454,12 @@ export function ChatReference({ link }: { link: string }) {
           onClick={async () => {
             check(true);
             try {
-              const chat = await invoke<{ title: string; activity: string }>("check_chat", { link });
-              show(chat.title + (chat.activity === "active" ? " · Generating" : " · Found locally"));
+              const chat = await invoke<{ title: string; activity: string }>("check_chat", {
+                link,
+              });
+              show(
+                chat.title + (chat.activity === "active" ? " · Generating" : " · Found locally"),
+              );
             } catch (e) {
               show(String(e));
             } finally {
@@ -415,7 +479,10 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
   const [status, set] = useState("");
   async function call(operation: string, choice?: string) {
     try {
-      const result = await invoke<{ accessibility?: boolean }>("desktop_tool", { operation, choice });
+      const result = await invoke<{ accessibility?: boolean }>("desktop_tool", {
+        operation,
+        choice,
+      });
       if (operation === "status") set(result.accessibility ? "Enabled" : "Permission needed");
     } catch (e) {
       onError(e);
@@ -449,8 +516,8 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
             Window control <small>{status}</small>
           </h2>
           <p>
-            Allow Profile to identify and arrange windows. Confirm any requested permission in System
-            Settings.
+            Allow Profile to identify and arrange windows. Confirm any requested permission in
+            System Settings.
           </p>
           <div className="actions">
             <button onClick={() => call("settings")}>Accessibility settings</button>
@@ -460,26 +527,26 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
         <section>
           <h2>Chrome</h2>
           <p>
-            From chrome://extensions, turn on Developer mode and load the chrome folder as an unpacked
-            extension. Register its ID in the Chrome group picker, then reload the extension. JSON lists
-            work without pairing.
+            From chrome://extensions, turn on Developer mode and load the chrome folder as an
+            unpacked extension. Register its ID in the Chrome group picker, then reload the
+            extension. JSON lists work without pairing.
           </p>
           <button onClick={() => call("integrations", "chrome")}>Show Chrome extension</button>
         </section>
         <section>
           <h2>Codex</h2>
           <p>
-            Link one local chat per window. Profile selects a visible sidebar row in a new window and
-            checks the copied link. If the clipboard is occupied, it asks first. Profile never sends
-            prompts or stops a response.
+            Link one local chat per window. Profile selects a visible sidebar row in a new window
+            and checks the copied link. If the clipboard is occupied, it asks first. Profile never
+            sends prompts or stops a response.
           </p>
         </section>
         <section>
           <h2>Obsidian</h2>
           <p>
-            For saved workspaces, copy the obsidian folder into your vault’s .obsidian/plugins folder,
-            rename it profile-workspace and enable Profile Workspace. Individual notes work without the
-            plugin.
+            For saved workspaces, copy the obsidian folder into your vault’s .obsidian/plugins
+            folder, rename it profile-workspace and enable Profile Workspace. Individual notes work
+            without the plugin.
           </p>
           <button onClick={() => call("integrations", "obsidian")}>Show Obsidian plugin</button>
         </section>
