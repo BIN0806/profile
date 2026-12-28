@@ -274,6 +274,9 @@ pub fn helper(input: Value) -> Result<Value> {
         work.left,
         work.top
     );
+    if input["action"] == "display" {
+        return Ok(json!({"display": display}));
+    }
     let mut rows = vec![];
     for i in input["items"].as_array().ok_or("Missing items.")? {
         let mut row = json!({"id":i["id"],"state":"attention"});

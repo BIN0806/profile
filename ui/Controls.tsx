@@ -7,7 +7,7 @@ import {
   type InputHTMLAttributes,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Monitor, Moon, Sun, FileUp } from "lucide-react";
+import { Monitor, Moon, Sun, FileUp, ChevronDown } from "lucide-react";
 
 const modes = { system: Monitor, light: Sun, dark: Moon };
 
@@ -25,30 +25,36 @@ export function Appearance() {
     };
   }, [mode]);
   return (
-    <fieldset className="appearance">
-      <legend>Appearance</legend>
-      <div>
-        {Object.entries(modes).map(([value, Glyph]) => (
-          <label key={value} className={mode === value ? "selected" : ""}>
-            <input
-              type="radio"
-              name="appearance"
-              value={value}
-              checked={mode === value}
-              onChange={() => {
-                window.dispatchEvent(new CustomEvent("profile-appearance", { detail: value }));
-                choose(value);
-              }}
-            />
-            <Glyph aria-hidden size={16} />
-            {value[0].toUpperCase() + value.slice(1)}
-          </label>
-        ))}
-      </div>
-      {failed && (
-        <small role="status">The title bar could not switch themes. Reopen Profile to retry.</small>
-      )}
-    </fieldset>
+    <details className="appearance">
+      <summary>
+        <Sun size={16} /> Appearance <ChevronDown size={16} />
+      </summary>
+      <fieldset aria-label="Appearance">
+        <div>
+          {Object.entries(modes).map(([value, Glyph]) => (
+            <label key={value} className={mode === value ? "selected" : ""}>
+              <input
+                type="radio"
+                name="appearance"
+                value={value}
+                checked={mode === value}
+                onChange={() => {
+                  window.dispatchEvent(new CustomEvent("profile-appearance", { detail: value }));
+                  choose(value);
+                }}
+              />
+              <Glyph aria-hidden size={16} />
+              {value[0].toUpperCase() + value.slice(1)}
+            </label>
+          ))}
+        </div>
+        {failed && (
+          <small role="status">
+            The title bar could not switch themes. Reopen Profile to retry.
+          </small>
+        )}
+      </fieldset>
+    </details>
   );
 }
 

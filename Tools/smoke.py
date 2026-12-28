@@ -25,11 +25,11 @@ def main():
             if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise RuntimeError("Integrity check failed")
             history = db.execute("SELECT source FROM sessions ORDER BY revision").fetchall()
-            if history != [("setup",), ("session",), ("restore",)]:
+            if history != [("setup",), ("session",), ("session",), ("restore",)]:
                 raise RuntimeError("Unexpected session history")
         finally:
             db.close()
-        print("Verified database integrity and all three revisions")
+        print("Verified database integrity and all four revisions")
 
 if __name__ == "__main__":
     main()

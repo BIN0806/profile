@@ -32,7 +32,6 @@ for (const file of ["src-tauri/Cargo.toml", "src-tauri/Cargo.lock"])
   field(file, /(name = "profile-desktop"\s+version = ")([^"]+)/, semver);
 field("src-tauri/tauri.conf.json", /("title"\s*:\s*")([^"]+)/, label);
 field("index.html", /(<title>)([^<]+)/, label);
-field("ui/main.tsx", /(const betaLabel = ")([^"]+)/, label);
 for (const file of ["README.md", "WINDOWS.md"])
   field(file, /^(# )([^·\n]+?)(?= ·|\n)/, label);
 for (const file of ["integrations/chrome/manifest.json", "integrations/obsidian/manifest.json"])

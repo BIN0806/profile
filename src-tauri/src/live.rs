@@ -447,14 +447,14 @@ pub async fn desktop_tool(
     choice: Option<String>,
     id: Option<Uuid>,
 ) -> Result<Value> {
-    if !cfg!(target_os = "macos") {
+    if !cfg!(target_os = "macos") && operation != "display" {
         return Err("This shortcut needs macOS. Enter the path directly.".into());
     }
     let selection = choice.as_deref().unwrap_or("");
     let allowed = match operation.as_str() {
         "choose" => matches!(selection, "file" | "folder" | "app"),
         "integrations" => matches!(selection, "chrome" | "obsidian"),
-        "settings" | "status" | "reveal" => true,
+        "settings" | "status" | "reveal" | "display" => true,
         "export" => id.is_some(),
         _ => false,
     };

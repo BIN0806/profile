@@ -226,7 +226,7 @@ func runtime(
     let request = try? JSONDecoder().decode(RuntimeRequest.self, from: data),
     [
       "launch", "capture", "status", "inspect", "settings", "choose", "integrations", "export",
-      "checkBrowser", "reveal",
+      "checkBrowser", "reveal", "display",
     ]
     .contains(request.action),
     request.items.count <= 100
@@ -260,6 +260,7 @@ func runtime(
   if controlsWindows { log["accessibility"] = trusted }
   let geometry = try Geometry.current()
   log["display"] = geometry.key
+  if request.action == "display" { return }
   var bounds = [String: [String: Int]]()
   for item in request.browserLayout ?? [] {
     if let frame = geometry.resolve(item.layout, frames: item.frames ?? [:]) {

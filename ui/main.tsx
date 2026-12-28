@@ -32,7 +32,6 @@ import {
   useAccessibility,
 } from "./Live";
 const mark = new URL("./mark.svg", import.meta.url).href;
-const betaLabel = "Profile Beta 0.6";
 
 const policies = { ask: "Ask before moving", leave: "Keep in place", move: "Move verified match" };
 const cases = {
@@ -260,19 +259,19 @@ function App() {
   function update(item: Item, p: Partial<Item>) {
     if (draft) patch({ items: draft.items.map((i) => (i.id === item.id ? { ...i, ...p } : i)) });
   }
-  async function save(edit: object) {
+  async function save(edit: object, layoutRevision?: number) {
     const key = draft?.id ?? id;
     setBusy(true);
     setError("");
     try {
       await invoke("update", {
         id: key,
-        expected: records.find((r) => r.setup.id === key)?.current.revision ?? 0,
+        expected: layoutRevision ?? records.find((r) => r.setup.id === key)?.current.revision ?? 0,
         edit,
       });
       setReports((previous) => ({ ...previous, [key]: undefined }));
       await load(key);
-      setMode("latest");
+      if (layoutRevision === undefined) setMode("latest");
       setDraft(null);
       setConfirm(false);
     } catch (e) {
@@ -362,9 +361,7 @@ function App() {
           <Appearance />
           <footer>
             <Database size={16} />
-            <div>
-              Stored locally<small>{betaLabel}</small>
-            </div>
+            Stored locally
           </footer>
         </div>
       </aside>
@@ -771,6 +768,19 @@ function App() {
                 <WindowList
                   key={id + mode}
                   items={mode === "latest" ? selected.current.items : selected.setup.items}
+                  revision={selected.current.revision}
+                  busy={busy}
+                  onResize={(changed, revision) => {
+                    const items = selected.setup.items.map(
+                      (i) => changed.find((c) => c.id === i.id) ?? i,
+                    );
+                    return save(
+                      mode === "latest"
+                        ? { action: "session", items: changed }
+                        : { action: "save", setup: { ...selected.setup, items } },
+                      revision,
+                    );
+                  }}
                   action={
                     <button
                       className="edit-link"
@@ -782,12 +792,7 @@ function App() {
                     </button>
                   }
                 />
-                {mode === "latest" ? (
-                  <p className="note">
-                    <ShieldCheck size={17} />
-                    Profile saves stable layout changes and protects open Codex chats.
-                  </p>
-                ) : (
+                {mode === "baseline" && (
                   <button disabled={busy} onClick={() => setConfirm(true)}>
                     <RotateCcw size={16} />
                     Use as latest session

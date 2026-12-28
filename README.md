@@ -1,4 +1,4 @@
-# Profile Beta 0.6
+# Profile Beta 0.7
 
 [GitHub](https://github.com/BIN0806/profile) · [Beta history](https://github.com/BIN0806/profile/tags) · [Build on macOS](#build-and-verification) · [Windows pilot](WINDOWS.md)
 
@@ -13,6 +13,8 @@ Under **Appearance**, choose **System**, **Light** or **Dark**. System follows y
 The window list and **Window layout** share the same coordinates. Hover over a window or focus its placement with the keyboard to locate it in the preview. Click the placement or press Space to keep the highlight. Select it again to release it. For multiple saved display configurations, use the layout selector to inspect each one. **Adapted** indicates a position derived from another configuration. Actual sizes can vary with the app and available display area.
 
 You can check **Saved setup** or **History** and return to **Latest session** to continue a launch recovery. Saving edits or restoring another revision clears the previous launch result.
+
+Drag any edge in **Window layout** to resize the window. Shared dividers resize adjacent windows together. Hold Shift to adjust only the selected window. For keyboard control, focus an edge and use the arrow keys for 10-point steps. Hold Option for one-point steps. Changes save on release to the selected display in **Latest session** or **Saved setup**. Choose **Place window** to start from a centered frame for an automatic window.
 
 ## Set up your first profile
 

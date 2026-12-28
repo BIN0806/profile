@@ -1,4 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { edges, horizontal, resize, type Edge } from "./resize";
 import {
   AppWindow,
   BookOpen,
@@ -94,7 +96,8 @@ function placement(item: Item, key: string) {
   const top = Math.max(0, Math.min(1 - height, raw[2]));
   return {
     index,
-    name: match ? (match === key ? "Captured" : "Adapted") : positions[item.layout],
+    coordinates: [index, left, top, width, height],
+    name: match ? (match === key ? "Custom" : "Adapted") : positions[item.layout],
     style: {
       left: left * 100 + "%",
       top: top * 100 + "%",
@@ -111,12 +114,14 @@ function Screens({
   display,
   active,
   onHover,
+  editor,
 }: {
   items: Item[];
   frames: Frame[];
   display: string;
   active?: string;
   onHover?: (id: string) => void;
+  editor?: (index: number, edge: Edge, pixels: number) => ReactNode;
 }) {
   return (
     <div className="maps">
@@ -124,7 +129,7 @@ function Screens({
         <figure key={n}>
           <div
             className="screen"
-            aria-hidden="true"
+            aria-hidden={editor ? undefined : true}
             style={{
               aspectRatio: screen ? screen.width + "/" + screen.height : "16/10",
               maxWidth: screen ? (52 * screen.width) / screen.height + "vh" : "100%",
@@ -146,6 +151,11 @@ function Screens({
                   <i className="window-bar" />
                   <Icon item={item} />
                   <b>{item.label}</b>
+                  {editor &&
+                    screen &&
+                    edges.map((edge) =>
+                      editor(k, edge, horizontal(edge) ? screen.width : screen.height),
+                    )}
                 </span>
               );
             })}
@@ -216,16 +226,157 @@ function Reference({ item: i }: { item: Item }) {
   );
 }
 
-export function WindowList({ items, action }: { items: Item[]; action?: ReactNode }) {
+type Drag = {
+  index: number;
+  edge: Edge;
+  frames: (number[] | null)[];
+  start: number;
+  size: number;
+  independent: boolean;
+  revision: number;
+  display: string;
+};
+
+export function WindowList({
+  items,
+  action,
+  onResize,
+  revision = 0,
+  busy,
+}: {
+  items: Item[];
+  action?: ReactNode;
+  revision?: number;
+  busy?: boolean;
+  onResize?: (changed: Item[], revision: number) => Promise<void>;
+}) {
   const layout = useRef<HTMLDetailsElement>(null);
   const [choice, select] = useState("");
   const [hover, point] = useState("");
   const [focused, focus] = useState("");
   const [pinned, pin] = useState("");
-  const active = hover || focused || pinned;
+  const [current, setCurrent] = useState("");
+  const [preview, setPreview] = useState<(number[] | null)[]>();
+  const drag = useRef<Drag | null>(null);
+  const active = drag.current ? items[drag.current.index]?.id : hover || focused || pinned;
+  useEffect(() => {
+    if (!onResize) return;
+    let mounted = true;
+    invoke<{ display: string }>("desktop_tool", { operation: "display" })
+      .then((result) => {
+        if (mounted) setCurrent(result.display);
+      })
+      .catch(() => {
+        if (mounted) setCurrent("");
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [!!onResize]);
   const keys = Array.from(new Set(items.flatMap((i) => Object.keys(i.frames ?? {}))));
-  const display = keys.includes(choice) ? choice : (keys[0] ?? "");
-  const frames = items.map((i) => placement(i, display));
+  if (current && !keys.includes(current)) keys.unshift(current);
+  const display = keys.includes(choice) ? choice : current || keys[0] || "";
+  const frames = items.map((item, index) => {
+    const changed = preview?.[index];
+    return changed
+      ? placement({ ...item, frames: { [display]: changed } }, display)
+      : placement(item, display);
+  });
+  const coordinates = frames.map((f) => f?.coordinates ?? null);
+  const editable = !!onResize && !!display;
+  const activeFrame = frames[items.findIndex((item) => item.id === active)];
+  const activeDisplay = activeFrame && displays(display)[activeFrame.index];
+  function commit(before: (number[] | null)[], after: (number[] | null)[], expected: number) {
+    if (!onResize || busy) {
+      setPreview(undefined);
+      return;
+    }
+    const changed = items.flatMap((item, i) => {
+      const next = after[i];
+      if (!next || next === before[i]) return [];
+      return [{ ...item, frames: { ...item.frames, [display]: next } }];
+    });
+    if (!changed.length) {
+      setPreview(undefined);
+      return;
+    }
+    select(display);
+    setPreview(after);
+    void onResize(changed, expected).finally(() => setPreview(undefined));
+  }
+  function handle(index: number, edge: Edge, pixels: number) {
+    const across = horizontal(edge);
+    const value = (e: PointerEvent) => (across ? e.clientX : e.clientY);
+    function move(e: PointerEvent<HTMLButtonElement>, finish: boolean) {
+      const d = drag.current;
+      if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      const next = resize(
+        d.frames,
+        index,
+        edge,
+        (value(e) - d.start) / d.size,
+        pixels,
+        d.independent,
+      );
+      if (finish) {
+        drag.current = null;
+        if (d.display === display) commit(d.frames, next, d.revision);
+        else setPreview(undefined);
+      } else setPreview(next);
+    }
+    function cancel() {
+      if (!drag.current) return;
+      drag.current = null;
+      setPreview(undefined);
+    }
+    return (
+      <button
+        key={edge}
+        className={"edge " + edge}
+        type="button"
+        aria-label={items[index].label + " · Resize " + edge + " edge"}
+        aria-disabled={busy}
+        onFocus={() => focus(items[index].id)}
+        onBlur={() => focus("")}
+        onPointerDown={(e) => {
+          if (busy || drag.current || e.button !== 0 || !e.isPrimary) return;
+          const screen = e.currentTarget.closest<HTMLElement>(".screen")!;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            index,
+            edge,
+            frames: coordinates,
+            start: value(e),
+            size: across ? screen.clientWidth : screen.clientHeight,
+            independent: e.shiftKey,
+            revision,
+            display,
+          };
+          setPreview(coordinates);
+        }}
+        onPointerMove={(e) => move(e, false)}
+        onPointerUp={(e) => move(e, true)}
+        onLostPointerCapture={cancel}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") return cancel();
+          const direction =
+            e.key === (across ? "ArrowLeft" : "ArrowUp")
+              ? -1
+              : e.key === (across ? "ArrowRight" : "ArrowDown")
+                ? 1
+                : 0;
+          if (!direction || busy || drag.current) return;
+          e.preventDefault();
+          const delta = (direction * (e.altKey ? 1 : 10)) / pixels;
+          commit(
+            coordinates,
+            resize(coordinates, index, edge, delta, pixels, e.shiftKey),
+            revision,
+          );
+        }}
+      />
+    );
+  }
   const mapped = frames.filter(Boolean).length;
   const multiple = display.includes("|");
   return (
@@ -278,6 +429,20 @@ export function WindowList({ items, action }: { items: Item[]; action?: ReactNod
                     </span>
                     {where}
                   </button>
+                ) : editable ? (
+                  <button
+                    className="where"
+                    disabled={busy}
+                    onClick={() => {
+                      if (layout.current) layout.current.open = true;
+                      const next = [...coordinates];
+                      next[n] = [0, 0.2, 0.2, 0.6, 0.6];
+                      pin(i.id);
+                      commit(coordinates, next, revision);
+                    }}
+                  >
+                    Place window
+                  </button>
                 ) : (
                   <small className="where">Automatic</small>
                 )}
@@ -308,17 +473,32 @@ export function WindowList({ items, action }: { items: Item[]; action?: ReactNod
             display={display}
             active={active}
             onHover={point}
+            editor={editable ? handle : undefined}
           />
         ) : (
           <div className="automatic">
             <PanelsTopLeft size={18} />
             <b>Automatic placement</b>
             <small>
-              Resume this profile, arrange the linked windows, then choose Capture layout.
+              {editable
+                ? "Choose Place window to set a starting frame."
+                : "Resume this profile, arrange the linked windows, then choose Capture layout."}
             </small>
           </div>
         )}
-        {mapped > 0 && mapped < items.length && (
+        {editable && mapped > 0 && (
+          <small className="layout-help" role="status">
+            {busy
+              ? "Saving…"
+              : activeFrame && activeDisplay
+                ? Math.round(activeFrame.coordinates[3] * activeDisplay.width) +
+                  " × " +
+                  Math.round(activeFrame.coordinates[4] * activeDisplay.height) +
+                  " · Shift resizes one window"
+                : "Drag an edge to resize. Hold Shift to resize one window."}
+          </small>
+        )}
+        {!editable && mapped > 0 && mapped < items.length && (
           <small>Windows with automatic placement have no saved position.</small>
         )}
       </details>

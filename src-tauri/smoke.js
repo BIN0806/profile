@@ -32,8 +32,16 @@
   try {
     await wait(() => button("Use template") || button("Preview launch"));
     step = "beta label";
-    const label = document.querySelector("footer small")?.textContent;
-    if (!/^Profile Beta 0\.\d+$/.test(label) || document.title !== label) throw Error(step);
+    if (
+      !/^Profile Beta 0\.\d+$/.test(document.title) ||
+      document.querySelector("footer")?.textContent.trim() !== "Stored locally"
+    )
+      throw Error(step);
+    const appearance = document.querySelector("details.appearance");
+    if (appearance.open) throw Error("Appearance should start collapsed");
+    appearance.querySelector("summary").click();
+    if (!appearance.open) throw Error("Appearance should expand");
+    appearance.querySelector("summary").click();
     step = "appearance and keyboard import";
     const root = document.documentElement;
     const selected = document.querySelector(".appearance input:checked")?.value;
@@ -76,6 +84,27 @@
       );
       field(cards[2].querySelectorAll("input")[1], "School/Notes.md");
       await click("Save setup");
+      step = "resize shared edge";
+      await wait(() => document.querySelector(".screen .edge.right"));
+      document
+        .querySelector(".screen .edge.right")
+        .dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+      await wait(
+        () =>
+          document.querySelector(".row .where")?.innerText === "Custom" &&
+          !!button("Update session"),
+      );
+      const [resized] = await window.__TAURI_INTERNALS__.invoke("profiles");
+      const [top, bottom, side] = resized.current.items.map(
+        (item) => Object.values(item.frames)[0],
+      );
+      if (
+        top[3] <= 0.5 ||
+        top[3] !== bottom[3] ||
+        top[3] !== side[1] ||
+        Object.keys(resized.setup.items[0].frames).length
+      )
+        throw Error(step);
       await click("Update session");
       field(document.querySelectorAll("form fieldset select")[1], "full");
       await click("Save session");
@@ -85,6 +114,7 @@
       step = "unchanged setup";
       await wait(() => document.querySelector(".row .where")?.innerText === "Upper left");
       await click("History");
+      field(document.querySelector(".field select"), "1");
       await click("Restore this session");
       if (!document.querySelector("dialog.confirm[open]")) throw Error("Missing confirmation");
       await click("Confirm restore");

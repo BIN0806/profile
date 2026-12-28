@@ -118,7 +118,6 @@ p {
 small,
 summary,
 .sub,
-.note,
 footer {
   font-size: 13px;
   line-height: 1.5;
@@ -246,7 +245,6 @@ button.where,
 .actions,
 .sub,
 .where,
-.note,
 .row,
 .save,
 .result,
@@ -327,8 +325,7 @@ aside {
   width: 100%;
   box-shadow: 0 1px 2px #00000008;
 }
-.cap,
-.appearance legend {
+.cap {
   font-size: 13px;
   color: var(--muted);
   font-weight: 500;
@@ -369,23 +366,39 @@ aside button.import {
   margin-top: auto;
 }
 .appearance {
-  border: none;
-  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.appearance summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  color: var(--secondary);
+  font-size: inherit;
+  list-style: none;
+}
+.appearance summary::-webkit-details-marker {
+  display: none;
+}
+.appearance summary svg:last-child {
+  margin-left: auto;
+}
+.appearance[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.appearance fieldset {
+  border: 0;
   padding: 0;
   min-width: 0;
-  margin-top: 16px;
 }
-.appearance legend {
-  padding: 0 8px;
-}
-.appearance > div {
+.appearance fieldset > div {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
   background: var(--subtle);
   border-radius: 12px;
-  margin-top: 12px;
+  margin-top: 4px;
 }
 .appearance label {
   position: relative;
@@ -421,11 +434,8 @@ aside button.import {
 }
 footer {
   gap: 12px;
-  padding: 20px 8px 4px;
-  color: var(--secondary);
-}
-footer small {
-  font-size: 12px;
+  padding: 16px 12px 4px;
+  color: var(--muted);
 }
 main {
   width: 100%;
@@ -512,15 +522,6 @@ main {
 }
 .tabs button:disabled {
   background: none;
-}
-.note {
-  color: var(--muted);
-  max-width: 100%;
-  align-items: flex-start;
-  margin-top: 20px;
-}
-.note svg {
-  margin-top: 2px;
 }
 
 /* Session list and editor */
@@ -926,10 +927,9 @@ dialog p {
 }
 .screen > span {
   position: absolute;
-  border: 2px solid var(--glass);
   border-radius: 10px;
   background: var(--pane);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  box-shadow: inset 0 0 0 2px var(--glass), inset 0 0 0 3px var(--edge);
   color: var(--secondary);
   overflow: hidden;
   display: flex;
@@ -941,9 +941,82 @@ dialog p {
 }
 .screen > span.lit {
   background: var(--selected);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--glass), inset 0 0 0 4px var(--accent);
   color: var(--strong);
   z-index: 1;
+}
+.screen .edge {
+  z-index: 1;
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  touch-action: none;
+  user-select: none;
+  justify-content: center;
+}
+.edge.left,
+.edge.right {
+  width: 24px;
+  top: 0;
+  bottom: 0;
+  cursor: ew-resize;
+}
+.edge.left {
+  left: 0;
+}
+.edge.right {
+  right: 0;
+}
+.edge.top,
+.edge.bottom {
+  height: 24px;
+  left: min(24px, 20%);
+  right: min(24px, 20%);
+  cursor: ns-resize;
+}
+.edge.top {
+  top: 0;
+}
+.edge.bottom {
+  bottom: 0;
+}
+.screen .edge::after {
+  content: "";
+  width: 3px;
+  height: min(32px, 60%);
+  border-radius: 4px;
+  background: var(--edge);
+  opacity: 0.45;
+}
+.screen .edge.top::after,
+.screen .edge.bottom::after {
+  height: 3px;
+  width: min(32px, 60%);
+}
+.screen .edge:is(:hover, :focus-visible, :active)::after {
+  background: var(--accent);
+  opacity: 1;
+}
+.screen .edge:hover:not(:disabled) {
+  background: transparent;
+}
+.screen .edge:active:not(:disabled) {
+  box-shadow: none;
+}
+.screen .edge:focus-visible {
+  outline-offset: -2px;
+}
+.screen .edge[aria-disabled="true"] {
+  cursor: wait;
+}
+.layout-help {
+  margin-top: 8px;
+  min-height: 3em;
+  text-align: center;
+  text-wrap: balance;
 }
 .screen .window-bar {
   display: block;

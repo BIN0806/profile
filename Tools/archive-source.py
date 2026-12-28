@@ -16,7 +16,7 @@ files = [
     "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/smoke.js"
 ]
 extensions = {
-    ".swift", ".rs", ".ico", ".icns", ".png", ".tsx", ".svg", ".css",
+    ".swift", ".rs", ".ico", ".icns", ".png", ".ts", ".tsx", ".svg", ".css",
     ".py", ".sh", ".mjs", ".js", ".json"
 }
 for folder in ["Sources", "Tests", "Tools", "integrations", "Examples", "ui",
