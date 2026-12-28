@@ -29,9 +29,10 @@ import {
   ChatReference,
   Integrations,
   selectDesktop,
+  useAccessibility,
 } from "./Live";
 const mark = new URL("./mark.svg", import.meta.url).href;
-const betaLabel = "Profile Beta 0.5";
+const betaLabel = "Profile Beta 0.6";
 
 const policies = { ask: "Ask before moving", leave: "Keep in place", move: "Move verified match" };
 const cases = {
@@ -139,6 +140,7 @@ function Settings({ draft, patch }: { draft: Setup; patch: (p: Partial<Setup>) =
   );
 }
 function App() {
+  const access = useAccessibility();
   const [records, setRecords] = useState<Workspace[]>([]);
   const [ready, setReady] = useState(false);
   const [id, setId] = useState("");
@@ -356,7 +358,7 @@ function App() {
               }
             }}
           />
-          <Integrations onError={setProblem} />
+          <Integrations access={access} onError={setProblem} />
           <Appearance />
           <footer>
             <Database size={16} />
@@ -675,6 +677,7 @@ function App() {
             {mode === "latest" && (
               <Live
                 key={id}
+                access={access}
                 profile={selected}
                 onUpdate={() => load()}
                 onError={setProblem}

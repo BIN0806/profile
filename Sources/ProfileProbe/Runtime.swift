@@ -218,19 +218,46 @@ func nativeWindows(_ app: NSRunningApplication, reader: SpaceReader) -> [CGWindo
 }
 
 func runtime(
-  _ log: inout [String: Any], data: Data = FileHandle.standardInput.readDataToEndOfFile()
+  _ log: inout [String: Any], data: Data = FileHandle.standardInput.readDataToEndOfFile(),
+  checkAccess: () -> Bool = { AXIsProcessTrusted() },
+  openSettings: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 ) throws {
   guard data.count < 8_000_000,
     let request = try? JSONDecoder().decode(RuntimeRequest.self, from: data),
     [
       "launch", "capture", "status", "inspect", "settings", "choose", "integrations", "export",
-      "checkBrowser",
+      "checkBrowser", "reveal",
     ]
     .contains(request.action),
     request.items.count <= 100
   else { throw Blocked("Invalid helper request.") }
-  let trusted = AXIsProcessTrusted()
-  log["accessibility"] = trusted
+  // The settings shortcut is navigation only. An explicit AX prompt here would
+  // open another system alert even when a stale grant already appears enabled.
+  if request.action == "settings" {
+    guard
+      let link = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+      openSettings(link)
+    else { throw Blocked("Open Privacy & Security, then Accessibility in System Settings.") }
+    return
+  }
+  if request.action == "status" {
+    log["accessibility"] = checkAccess()
+    return
+  }
+  if request.action == "reveal" {
+    // Resolve the host from the running helper, never by name. Other copies of
+    // Profile (including archived builds) may be registered with Launch Services.
+    let host = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    guard host.pathExtension == "app", Bundle(url: host)?.bundleIdentifier == "local.profile.workspace"
+    else { throw Blocked("Choose the installed Profile.app in your Applications folder.") }
+    NSWorkspace.shared.activateFileViewerSelecting([host])
+    return
+  }
+  let controlsWindows = request.action == "launch" || request.action == "capture"
+  let trusted = controlsWindows && checkAccess()
+  if controlsWindows { log["accessibility"] = trusted }
   let geometry = try Geometry.current()
   log["display"] = geometry.key
   var bounds = [String: [String: Int]]()
@@ -285,19 +312,6 @@ func runtime(
     ])
     return
   }
-  if request.action == "settings" {
-    if !trusted {
-      let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-      _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-    }
-    guard
-      let link = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
-      NSWorkspace.shared.open(link)
-    else { throw Blocked("Open Privacy & Security, then Accessibility in System Settings.") }
-    return
-  }
-  if request.action == "status" { return }
   if request.action == "inspect" {
     guard let app = try? application(hostID) else { throw Blocked("Codex is not running.") }
     _ = app.activate(options: [])
@@ -332,6 +346,10 @@ func runtime(
   var controller: MissionControl?
   var space: UInt64?
   if request.desktop && !capture {
+    guard trusted else {
+      log["desktopBlocked"] = true
+      throw Blocked("Profile needs Accessibility access to open a separate desktop.")
+    }
     do {
       let control = try MissionControl()
       controller = control
@@ -472,6 +490,9 @@ func runtime(
         initialWindows = baseline.union(prior.keys)
         var requested = false
         if let running = app, item.kind == "app" {
+          guard trusted else {
+            throw Blocked("Profile needs Accessibility access to request a separate window.")
+          }
           let new = hostMenu(running).filter {
             ["New Window", "New Finder Window"].contains(string($0, "AXTitle"))
           }

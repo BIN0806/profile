@@ -4,6 +4,47 @@ import XCTest
 @testable import ProfileProbe
 
 final class RuntimeTests: XCTestCase {
+  private func request(_ action: String) throws -> Data {
+    try JSONSerialization.data(withJSONObject: [
+      "action": action, "desktop": false, "items": [], "bindings": [:],
+    ])
+  }
+
+  func testSettingsOpensOnlyPrivacyPane() throws {
+    var report: [String: Any] = [:]
+    var opened: [URL] = []
+    try runtime(
+      &report, data: request("settings"),
+      checkAccess: { XCTFail("Opening settings must not request access"); return false },
+      openSettings: { opened.append($0); return true })
+    XCTAssertEqual(opened.map(\.absoluteString), [
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    ])
+    XCTAssertTrue(report.isEmpty)
+  }
+
+  func testAccessChecksReportCurrentDecisionWithoutOpeningSettings() throws {
+    var report: [String: Any] = [:]
+    var checks = 0
+    for allowed in [false, true, false] {
+      try runtime(
+        &report, data: request("status"),
+        checkAccess: { checks += 1; return allowed },
+        openSettings: { _ in XCTFail("Status must not open settings"); return false })
+      XCTAssertEqual(report["accessibility"] as? Bool, allowed)
+    }
+    XCTAssertEqual(checks, 3)
+  }
+
+  func testFailedSettingsNavigationGivesManualInstructions() throws {
+    var report: [String: Any] = [:]
+    XCTAssertThrowsError(
+      try runtime(&report, data: request("settings"), openSettings: { _ in false })
+    ) { error in
+      XCTAssertTrue(String(describing: error).contains("Privacy & Security"))
+    }
+  }
+
   func testDisplayRoundTripAndAdaptation() throws {
     let laptop = CGRect(x: 0, y: 25, width: 1440, height: 900)
     let ext = CGRect(x: -1920, y: 25, width: 1920, height: 1080)

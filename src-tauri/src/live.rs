@@ -454,7 +454,7 @@ pub async fn desktop_tool(
     let allowed = match operation.as_str() {
         "choose" => matches!(selection, "file" | "folder" | "app"),
         "integrations" => matches!(selection, "chrome" | "obsidian"),
-        "settings" | "status" => true,
+        "settings" | "status" | "reveal" => true,
         "export" => id.is_some(),
         _ => false,
     };

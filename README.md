@@ -1,4 +1,4 @@
-# Profile Beta 0.5
+# Profile Beta 0.6
 
 [GitHub](https://github.com/BIN0806/profile) · [Beta history](https://github.com/BIN0806/profile/tags) · [Build on macOS](#build-and-verification) · [Windows pilot](WINDOWS.md)
 
@@ -16,7 +16,7 @@ You can check **Saved setup** or **History** and return to **Latest session** to
 
 ## Set up your first profile
 
-1. Open **Connections**. Use **Accessibility settings** to allow Profile to identify and arrange windows. If macOS requests access, review the request and use **Check again**. A changed signature after rebuilding may require another approval.
+1. Open **Connections** and check **Window control**. Use **Accessibility settings** to allow Profile to identify and arrange windows. Return to Profile and check for **Enabled**. See [Renew Accessibility access](#renew-accessibility-access) if macOS already shows the switch as on.
 2. Choose **Use template**. The editable **Study** profile puts a web browser in the upper left, an AI chatbot in the lower left and note-taking software on the right. The editor starts with Chrome, Codex and Obsidian. You can change each window type and reference before saving. The defaults are a separate desktop and 30 days of history.
 3. For Chrome, select a live group or choose **Import tabs JSON** and try [the example](Examples/CS-tabs.json). Use your own links if preferred. A group name alone cannot restore tabs.
 4. In Codex, open the desired chat, press **⌘⌥L**, paste its link and choose **Check chat link**. To include more chats, use **Add window** once per chat and give each its own placement. Keep the conversations available in the sidebar.
@@ -26,6 +26,18 @@ You can check **Saved setup** or **History** and return to **Latest session** to
 8. Arrange the windows. **Capture layout** saves the current verified positions immediately. Automatic saving waits for two stable samples about six seconds apart. Give recent changes time to settle before closing windows. Use **Window layout** to review the arrangement.
 
 For other workflows, choose **Create a profile**. Pick an installed application, document or folder, or paste an HTTP(S) URL. The default rule asks before moving an existing match. Some apps reuse windows or enforce minimum sizes. Profile reports failed placement for inspection. An unresolved item can be retried without launching the entire set.
+
+## Renew Accessibility access
+
+An old entry can stay enabled in System Settings after an update changes the app’s code signature. macOS checks the running app’s identity. The label and switch alone can be misleading.
+
+1. In **Connections**, choose **Show Profile in Finder** to locate the running copy. Keep the installed app in your Applications folder.
+2. Choose **Accessibility settings**. If an older Profile entry is already enabled, select just that row and remove it with **−**. Use **+** to add the running copy of Profile.app and enable it. Authorize the change on your Mac if asked.
+3. Return to Profile. **Window control** should say **Enabled**. You can also use **Check again**. If the change has not taken effect, save any edits, quit Profile from the menu bar and reopen the same copy.
+
+This is the [macOS Accessibility permission](https://support.apple.com/guide/mac-help/mh43185/mac). Full Disk Access is unnecessary for window control. Checking the status and opening settings do not request an additional system alert or change the permission.
+
+If macOS still rejects the new copy after you remove and re-add it, an earlier approval may still be tied to an old build. To clear only Profile’s Accessibility decision, run `/usr/bin/tccutil reset Accessibility local.profile.workspace` in Terminal. This removes that permission. Reopen the Accessibility pane and add the installed app again. Profile never runs this reset automatically.
 
 ## Resume, save and transfer
 
@@ -79,7 +91,13 @@ bash Tools/package-mac.sh
 python3 Tools/verify_bundle.py
 ```
 
-The packaging script adds the native helper and signs both executables locally. The Apple Silicon build is ad hoc signed and has no notarization. The hidden desktop test uses a temporary SQLite database and reopens the app. The bundle verification uses an isolated home and a synthetic browser connection. The optional `python3 Tools/chrome_lab.py` and `python3 Tools/chrome_native.py --installed` checks require Chrome for Testing cached by Playwright. The second uses the installed app with temporary browser registration. Build the verified ZIP using `python3 Tools/archive-mac.py`.
+The packaging script adds the native helper and signs both executables locally. The Apple Silicon build has no Apple notarization. The hidden desktop test uses a temporary SQLite database and reopens the app. The bundle verification uses an isolated home and a synthetic browser connection. The optional `python3 Tools/chrome_lab.py` and `python3 Tools/chrome_native.py --installed` checks require Chrome for Testing cached by Playwright. The second uses the installed app with temporary browser registration. Build the verified ZIP using `python3 Tools/archive-mac.py`.
+
+### Keep the same Mac signing identity across updates
+
+For repeat local builds, use the same code signing certificate for Profile and its helper. The private key stays in Keychain. Set `PROFILE_SIGNING_IDENTITY` to the certificate’s 40-character fingerprint, or save just the fingerprint in `~/Library/Application Support/Profile Build/signing-identity`. The environment value has priority. Keep the machine-specific configuration outside Git. A missing or unusable configured identity stops packaging before the previous bundle is replaced.
+
+With no configuration, the script warns and signs ad hoc for development. [Apple explains why ad hoc signatures change with each build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Switching to a persistent identity requires renewing the permission once. A later change of certificate or signing requirements may require another grant. A local certificate is for development on this Mac. Public distribution requires a separate signing and notarization process.
 
 The [Windows pilot](src-tauri/src/windows.rs) uses full paths for local .exe applications. It checks the process before arranging a unique window on the primary work area. It requests permission to continue on the current desktop when virtual desktops are unavailable. The Windows app has not been built or run on Windows.
 

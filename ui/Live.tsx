@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Play, Scan, ShieldCheck, Download, RefreshCw, Plug, X, ScanLine } from "lucide-react";
 import type { Workspace } from "./main";
@@ -10,6 +10,7 @@ type Report = {
   message?: string;
   desktopBlocked?: boolean;
   accessibility?: boolean;
+  accessCheck?: boolean;
   saved?: boolean;
 };
 type Status = {
@@ -23,7 +24,67 @@ type Status = {
 
 export type LaunchResult = { report: Report; here: boolean; references: string };
 
+// Share the latest check between Connections and the launch report. A report
+// can outlive the permission problem that produced it.
+export function useAccessibility() {
+  const [granted, update] = useState<boolean>();
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef(0);
+  async function run(operation: "status" | "settings" | "reveal") {
+    const number = ++request.current;
+    setChecking(true);
+    setError("");
+    try {
+      const reply = await invoke<Report>("desktop_tool", { operation });
+      if (operation === "status" && number === request.current) update(reply.accessibility);
+    } catch (e) {
+      if (number === request.current) setError(String(e));
+    } finally {
+      if (number === request.current) setChecking(false);
+    }
+  }
+  useEffect(() => {
+    if (granted !== false) return;
+    const check = () => void run("status");
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [granted]);
+  return { granted, update, checking, error, run };
+}
+
+type Access = ReturnType<typeof useAccessibility>;
+
+function AccessControls({ access }: { access: Access }) {
+  const { granted, checking, error, run } = access;
+  return (
+    <>
+      {granted === false && (
+        <p>
+          In Privacy &amp; Security → Accessibility, enable Profile. If it’s already on, remove the
+          old Profile entry with − and add this copy with +. Use Finder to locate the running app.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        <button disabled={checking} onClick={() => run("settings")}>
+          Accessibility settings
+        </button>
+        {granted === false && (
+          <button disabled={checking} onClick={() => run("reveal")}>
+            Show Profile in Finder
+          </button>
+        )}
+        <button disabled={checking} onClick={() => run("status")}>
+          {checking ? "Checking…" : "Check again"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function Live({
+  access,
   profile,
   onUpdate,
   onError,
@@ -32,6 +93,7 @@ export function Live({
   result,
   onResult,
 }: {
+  access: Access;
   busy: boolean;
   setBusy: (state: boolean) => void;
   result?: LaunchResult;
@@ -96,14 +158,12 @@ export function Live({
         here: current,
         allowOnce,
       });
-      if (action === "inspect" || action === "settings") {
+      if (action === "inspect") {
         if (next.blocked) onError(next.blocked);
         return;
       }
-      if (action === "status" && !next.message && !next.blocked)
-        next.message = next.accessibility
-          ? "Accessibility is enabled."
-          : "Enable Accessibility for Profile in System Settings, then recheck.";
+      if (next.accessibility !== undefined) access.update(next.accessibility);
+      if (action === "status" && next.accessibility !== undefined) next.accessCheck = true;
       if (action === "launch") {
         const rows = launch?.report.rows;
         const updated = next.rows?.find((r) => r.id === only);
@@ -252,12 +312,16 @@ export function Live({
             <div key={index} className="panel detailbox" role="status">
               <div className="line">
                 <b>
-                  {report.blocked ||
-                    report.message ||
-                    (report.rows?.filter((r) => r.state === "ready").length ?? 0) +
-                      " of " +
-                      (report.rows?.length ?? 0) +
-                      " windows ready"}
+                  {report.accessCheck
+                    ? access.granted
+                      ? "Accessibility is enabled."
+                      : "macOS hasn’t authorized this copy of Profile."
+                    : report.blocked ||
+                      report.message ||
+                      (report.rows?.filter((r) => r.state === "ready").length ?? 0) +
+                        " of " +
+                        (report.rows?.length ?? 0) +
+                        " windows ready"}
                 </b>
                 <button
                   disabled={running}
@@ -266,12 +330,11 @@ export function Live({
                   Dismiss
                 </button>
               </div>
-              {report.accessibility === false && (
-                <div className="actions">
-                  <button onClick={() => perform("settings")}>Open Accessibility settings</button>
-                  <button onClick={() => perform("status")}>Check again</button>
-                </div>
-              )}
+              {report.accessibility !== undefined &&
+                access.granted === false &&
+                (index === 0 || notice?.accessibility === undefined) && (
+                  <AccessControls access={access} />
+                )}
               {report.desktopBlocked && (
                 <div className="actions">
                   <button disabled={running} onClick={() => perform("launch")}>
@@ -475,15 +538,16 @@ export function ChatReference({ link }: { link: string }) {
   );
 }
 
-export function Integrations({ onError }: { onError: (e: unknown) => void }) {
-  const [status, set] = useState("");
-  async function call(operation: string, choice?: string) {
+export function Integrations({
+  access,
+  onError,
+}: {
+  access: Access;
+  onError: (e: unknown) => void;
+}) {
+  async function showFolder(choice: string) {
     try {
-      const result = await invoke<{ accessibility?: boolean }>("desktop_tool", {
-        operation,
-        choice,
-      });
-      if (operation === "status") set(result.accessibility ? "Enabled" : "Permission needed");
+      await invoke("desktop_tool", { operation: "integrations", choice });
     } catch (e) {
       onError(e);
       document.querySelector<HTMLDialogElement>("#connections")?.close();
@@ -495,7 +559,7 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
         className="connection"
         onClick={() => {
           document.querySelector<HTMLDialogElement>("#connections")?.showModal();
-          void call("status");
+          void access.run("status");
         }}
       >
         <Plug size={16} />
@@ -513,16 +577,21 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
         </div>
         <section>
           <h2>
-            Window control <small>{status}</small>
+            Window control{" "}
+            <small role="status">
+              {access.checking
+                ? "Checking…"
+                : access.granted === undefined
+                  ? ""
+                  : access.granted
+                    ? "Enabled"
+                    : "Permission needed"}
+            </small>
           </h2>
-          <p>
-            Allow Profile to identify and arrange windows. Confirm any requested permission in
-            System Settings.
-          </p>
-          <div className="actions">
-            <button onClick={() => call("settings")}>Accessibility settings</button>
-            <button onClick={() => call("status")}>Check again</button>
-          </div>
+          {access.granted !== false && (
+            <p>Profile uses Accessibility to identify and arrange windows.</p>
+          )}
+          <AccessControls access={access} />
         </section>
         <section>
           <h2>Chrome</h2>
@@ -531,7 +600,7 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
             unpacked extension. Register its ID in the Chrome group picker, then reload the
             extension. JSON lists work without pairing.
           </p>
-          <button onClick={() => call("integrations", "chrome")}>Show Chrome extension</button>
+          <button onClick={() => showFolder("chrome")}>Show Chrome extension</button>
         </section>
         <section>
           <h2>Codex</h2>
@@ -548,7 +617,7 @@ export function Integrations({ onError }: { onError: (e: unknown) => void }) {
             folder, rename it profile-workspace and enable Profile Workspace. Individual notes work
             without the plugin.
           </p>
-          <button onClick={() => call("integrations", "obsidian")}>Show Obsidian plugin</button>
+          <button onClick={() => showFolder("obsidian")}>Show Obsidian plugin</button>
         </section>
       </dialog>
     </>

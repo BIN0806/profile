@@ -254,6 +254,11 @@ func resumeChats(
   }
   for item in items {
     let known = request.bindings[item.id]
+    if known != nil && !AXIsProcessTrusted() {
+      result(item.id, capture ? "skipped" : "protected",
+        "Accessibility access is required to verify the linked window. Codex was left untouched.")
+      continue
+    }
     if let known, let host = try? application(hostID), known.pid == host.processIdentifier,
       known.started == (host.launchDate?.timeIntervalSince1970 ?? 0),
       let old = try? reader.existingFrames(owner: known.pid), let info = old[known.number],
